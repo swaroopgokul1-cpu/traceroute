@@ -1,0 +1,220 @@
+"""The investigation loop: Observe, Detect, Hypothesise, Investigate, Diagnose, Verify.
+
+The model chooses what to query. This code enforces the order of the phases, the
+tool budget, and verification. It knows nothing about particular failures.
+"""
+from __future__ import annotations
+
+import time
+from dataclasses import dataclass
+from typing import Any
+
+from .contract import DATA_TOOLS, UNKNOWN, build_tool_schemas, dumps
+from .llm import LLMError
+from .recorder import Recorder
+from .toolbox import Toolbox
+from .verifier import Verification, verify
+
+MAX_TOOL_CALLS = 15      # data tool calls per incident
+MAX_TURNS = 30           # model requests per incident
+MAX_REVISIONS = 2        # times a rejected diagnosis may be corrected
+MAX_BAD_RESPONSES = 3    # consecutive truncated or tool-less responses
+
+OBSERVE, DETECT, HYPOTHESISE, INVESTIGATE, DIAGNOSE, VERIFY = (
+    "Observe", "Detect", "Hypothesise", "Investigate", "Diagnose", "Verify")
+
+
+@dataclass
+class Outcome:
+    verification: Verification
+    detection: dict[str, Any] | None
+    hypotheses: list[dict[str, Any]]
+    stop_reason: str
+    llm_failed: bool = False
+
+
+class Investigation:
+    def __init__(self, incident_id: str, alert: dict[str, Any], toolbox: Toolbox, llm: Any,
+                 recorder: Recorder, system_prompt: str, kickoff: str,
+                 failure_classes: list[str], benign_classes: set[str]):
+        self.incident_id, self.alert = incident_id, alert
+        self.toolbox, self.llm, self.recorder = toolbox, llm, recorder
+        self.system_prompt = system_prompt
+        self.failure_classes, self.benign_classes = failure_classes, benign_classes
+        # System prompt, tools and past messages must never change during a run:
+        # the API rejects edits to earlier turns. Only append to self.messages.
+        self.tools = build_tool_schemas(failure_classes)
+        alert_json = dumps(alert, indent=2).replace("<", "\\u003c")
+        self.messages: list[dict[str, Any]] = [
+            {"role": "user", "content": kickoff.replace("{{ALERT_JSON}}", alert_json)}]
+        self.phase = OBSERVE
+        self.calls_used = 0
+        self.calls_at_hypotheses = 0
+        self.detection: dict[str, Any] | None = None
+        self.hypotheses: list[dict[str, Any]] = []
+        self.verification: Verification | None = None
+        self.revisions = 0
+        self.done = False
+
+    # ------------------------------------------------------------------ run
+    def run(self) -> Outcome:
+        sent, bad, llm_failed = 0, 0, False
+        stop = f"reached the limit of {MAX_TURNS} model requests"
+        for _ in range(MAX_TURNS):
+            try:
+                response = self.llm.complete(self.system_prompt, self.tools, self.messages)
+            except LLMError as exc:
+                stop, llm_failed = str(exc), True
+                self.recorder.event("error", self.phase, message=stop)
+                break
+            self.recorder.llm_call(self.phase, self.messages[sent:], response)
+            sent = len(self.messages)
+            reason = response["stop_reason"]
+            calls = [b for b in response["content"] if b["type"] == "tool_use"]
+
+            if reason in ("refusal", "model_context_window_exceeded"):
+                stop = f"the model stopped with '{reason}'"
+                break
+            if reason in ("max_tokens", "schema_enforcement_failed"):
+                bad += 1  # output may be cut off: discard it and ask again
+                if bad >= MAX_BAD_RESPONSES:
+                    stop = f"the model repeatedly stopped with '{reason}'"
+                    break
+                continue
+            if not response["content"]:
+                bad += 1
+                if bad >= MAX_BAD_RESPONSES:
+                    stop = "the model repeatedly returned an empty response"
+                    break
+                continue
+
+            self.messages.append({"role": "assistant", "content": response["content"]})
+            if not calls:
+                bad += 1
+                if bad >= MAX_BAD_RESPONSES:
+                    stop = "the model stopped calling tools"
+                    break
+                self.messages.append({"role": "user", "content":
+                                      "Continue by calling a tool. " + self._status()})
+                continue
+
+            bad = 0
+            results = [self._handle(call) for call in calls]
+            if self.done:
+                stop = "diagnosis submitted and verified"
+                break
+            self.messages.append({"role": "user", "content":
+                                  results + [{"type": "text", "text": self._status()}]})
+
+        if self.verification is None:
+            self._verify(self._fallback(stop))
+        outcome = Outcome(self.verification, self.detection, self.hypotheses, stop, llm_failed)
+        self.recorder.finish(stop, self.verification.status)
+        return outcome
+
+    # ------------------------------------------------------------- dispatch
+    def _handle(self, call: dict[str, Any]) -> dict[str, Any]:
+        name = call["name"]
+        args = call["input"] if isinstance(call["input"], dict) else {}
+        if self.done:
+            text, is_error = "Ignored: the investigation is already finished.", True
+        elif name in DATA_TOOLS:
+            text, is_error = self._data_call(name, args)
+        else:
+            handler = {"record_detection": self._record_detection,
+                       "record_hypotheses": self._record_hypotheses,
+                       "submit_diagnosis": self._submit}.get(name)
+            text, is_error = handler(args) if handler else (f"Unknown tool: {name}", True)
+            self.recorder.event("step", self.phase, name=name, args=args,
+                                accepted=not is_error, reply=text)
+        result = {"type": "tool_result", "tool_use_id": call["id"], "content": text}
+        if is_error:
+            result["is_error"] = True
+        return result
+
+    def _data_call(self, name: str, args: dict[str, Any]) -> tuple[str, bool]:
+        if self.calls_used >= MAX_TOOL_CALLS:
+            text = "Tool budget used up. Conclude from the evidence you already have."
+            self.recorder.event("tool_call_refused", self.phase, tool=name, args=args, reply=text)
+            return text, True
+        self.calls_used += 1
+        started = time.monotonic()
+        record = self.toolbox.call(name, args)
+        self.recorder.tool_call(self.phase, record, time.monotonic() - started)
+        # Escaping "<" stops tool output from faking the closing tag.
+        body = dumps(record).replace("<", "\\u003c")
+        return (f"<untrusted_tool_output>\n{body}\n</untrusted_tool_output>",
+                record["status"] == "error")
+
+    # ---------------------------------------------------------- phase steps
+    def _unknown_ids(self, ids: Any) -> list[str]:
+        return [str(i) for i in (ids or []) if i not in self.toolbox.evidence]
+
+    def _record_detection(self, args: dict[str, Any]) -> tuple[str, bool]:
+        if not self.toolbox.evidence:
+            return "Observe first: call at least one data tool.", True
+        ids = args.get("evidence_ids")
+        if not ids or self._unknown_ids(ids):
+            return f"Cite existing evidence IDs. Unknown: {self._unknown_ids(ids) or 'none cited'}.", True
+        self.detection = args
+        if self.phase in (OBSERVE, DETECT):
+            self.phase = HYPOTHESISE
+        return "Detection recorded. Now record at least two competing hypotheses.", False
+
+    def _record_hypotheses(self, args: dict[str, Any]) -> tuple[str, bool]:
+        if self.detection is None:
+            return "Record the detection first.", True
+        items = args.get("hypotheses") or []
+        if len(items) < 2:
+            return "Give at least two competing hypotheses.", True
+        unknown = sorted({i for h in items for i in self._unknown_ids(h.get("evidence_ids"))})
+        if unknown:
+            return f"These evidence IDs do not exist: {', '.join(unknown)}.", True
+        if not self.hypotheses:
+            self.calls_at_hypotheses = self.calls_used
+        self.hypotheses = items
+        self.phase = INVESTIGATE
+        return "Hypotheses recorded. Test them against evidence, then submit your diagnosis.", False
+
+    def _submit(self, args: dict[str, Any]) -> tuple[str, bool]:
+        if self.detection is None or not self.hypotheses:
+            return "Record the detection and the hypotheses first.", True
+        if self.calls_used == self.calls_at_hypotheses and self.calls_used < MAX_TOOL_CALLS:
+            return "Investigate first: test your hypotheses with at least one data tool call.", True
+        self.phase = DIAGNOSE
+        verification = self._verify(args)
+        if verification.problems and self.revisions < MAX_REVISIONS:
+            self.revisions += 1
+            return ("Verification found problems. Correct them and submit again:\n- "
+                    + "\n- ".join(verification.problems)), True
+        self.done = True
+        return f"Diagnosis accepted as {verification.status}.", False
+
+    def _verify(self, draft: dict[str, Any]) -> Verification:
+        self.phase = VERIFY
+        self.verification = verify(draft, self.toolbox.evidence, self.incident_id,
+                                   self.alert["ts"], self.failure_classes, self.benign_classes)
+        self.recorder.event("verification", VERIFY, **self.verification.summary())
+        return self.verification
+
+    # -------------------------------------------------------------- helpers
+    def _status(self) -> str:
+        left = MAX_TOOL_CALLS - self.calls_used
+        text = f"[Status] Phase: {self.phase}. Data tool calls left: {left} of {MAX_TOOL_CALLS}."
+        if left == 0:
+            text += " Finish the remaining recording steps and submit your diagnosis now."
+        return text
+
+    def _fallback(self, reason: str) -> dict[str, Any]:
+        """An honest empty diagnosis for runs that end without a submission."""
+        seen = self.detection or {}
+        return {
+            "is_real_incident": seen.get("is_real_incident", True),
+            "failure_class": UNKNOWN,
+            "severity": seen.get("severity", "medium"),
+            "affected_component": UNKNOWN,
+            "incident_start_ts": seen.get("incident_start_ts"),
+            "root_cause": "", "causal_chain": [], "confidence": 0.0, "evidence_ids": [],
+            "missing_evidence": [f"A completed investigation. This run ended early: {reason}."],
+            "timeline": [],
+        }

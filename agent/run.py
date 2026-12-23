@@ -1,0 +1,106 @@
+"""Entry point: python -m agent.run --alert path/to/alert.json [--stub]"""
+from __future__ import annotations
+
+import argparse
+import json
+import re
+import sys
+from pathlib import Path
+from typing import Any
+
+# ---------------------------------------------------------------------------
+# The only two lines that choose the tools. --stub uses the first.
+STUB_TOOLS_MODULE = "agent.tools_stub"
+REAL_TOOLS_MODULE = "tools.registry"
+# ---------------------------------------------------------------------------
+
+REPO_ROOT = Path(__file__).resolve().parent.parent
+
+
+def fail(message: str) -> int:
+    print(f"ERROR: {message}", file=sys.stderr)
+    return 2
+
+
+def load_alert(path: Path, parse_ts: Any) -> dict[str, Any]:
+    alert = json.loads(path.read_text(encoding="utf-8-sig"))
+    if not isinstance(alert, dict):
+        raise ValueError("the alert file must contain one JSON object")
+    missing = [k for k in ("alert_id", "ts", "metric", "value", "baseline", "message") if k not in alert]
+    if missing:
+        raise ValueError(f"alert is missing: {', '.join(missing)}")
+    if not str(alert["alert_id"]).strip():
+        raise ValueError("alert_id is empty")
+    if parse_ts(alert["ts"]) is None:
+        raise ValueError(f"alert ts is not ISO 8601: {alert['ts']!r}")
+    return alert
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description="Investigate one alert, read-only.")
+    parser.add_argument("--alert", required=True, type=Path, help="path to the alert JSON file")
+    parser.add_argument("--stub", action="store_true", help="use fake tools (no Docker needed)")
+    parser.add_argument("--out", type=Path, default=REPO_ROOT / "traces", help="output folder")
+    args = parser.parse_args(argv)
+
+    if (REPO_ROOT / "platform" / "__init__.py").exists():
+        return fail("Delete platform/__init__.py. It hides Python's own 'platform' module "
+                    "and breaks installed libraries.")
+    if str(REPO_ROOT) not in sys.path:
+        sys.path.insert(0, str(REPO_ROOT))
+
+    try:
+        from dotenv import load_dotenv
+
+        from .contract import dumps, load_prompt, parse_failure_classes, parse_ts
+        from .llm import AnthropicLLM, LLMError
+        from .loop import Investigation
+        from .recorder import Recorder
+        from .report import build_report
+        from .toolbox import Toolbox, ToolboxError
+    except ImportError as exc:
+        return fail(f"{exc}. Run: pip install -r agent/requirements.txt")
+
+    load_dotenv(REPO_ROOT / ".env")
+    try:
+        alert = load_alert(args.alert, parse_ts)
+        prompts = {"system.md": load_prompt("system.md"), "kickoff.md": load_prompt("kickoff.md")}
+        classes, benign = parse_failure_classes(prompts["system.md"])
+        toolbox = Toolbox(STUB_TOOLS_MODULE if args.stub else REAL_TOOLS_MODULE)
+        llm = AnthropicLLM.from_env()
+    except (OSError, ValueError, ToolboxError, LLMError) as exc:
+        return fail(str(exc))
+
+    # alert_id becomes a folder name, so allow only safe characters.
+    incident_id = "INC-" + re.sub(r"[^A-Za-z0-9_-]", "_", str(alert["alert_id"]))[:80]
+    recorder = Recorder(args.out / incident_id, incident_id, alert, llm.model, llm.effort,
+                        toolbox.module_name, prompts)
+    print(f"Investigating {incident_id} with {llm.model} and {toolbox.module_name} ...", flush=True)
+    outcome = Investigation(incident_id, alert, toolbox, llm, recorder, prompts["system.md"],
+                            prompts["kickoff.md"], classes, benign).run()
+
+    result, usage = outcome.verification, recorder.usage()
+    recorder.write("diagnosis.json", dumps(result.diagnosis, indent=2))
+    recorder.write("verification.json", dumps(result.summary(), indent=2))
+    recorder.write("report.md", build_report(alert, outcome, toolbox.evidence, usage))
+
+    d = result.diagnosis
+    print(f"Result:      {result.status} (confidence {d['confidence']:.2f})")
+    print(f"Incident:    {'real' if d['is_real_incident'] else 'not an incident'}, "
+          f"{d['failure_class']}, severity {d['severity']}")
+    print(f"Root cause:  {d['root_cause']}")
+    print(f"Usage:       {usage['tool_calls']} tool calls, {usage['input_tokens']} tokens in, "
+          f"{usage['output_tokens']} out, {usage['time_taken_seconds']} s")
+    print(f"Files:       {recorder.folder}")
+    if outcome.llm_failed:
+        print(f"ERROR: {outcome.stop_reason}", file=sys.stderr)
+        return 3
+    return 0
+
+
+if __name__ == "__main__":
+    # Windows consoles may not be UTF-8; never crash on printing.
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(errors="replace")
+    sys.exit(main())

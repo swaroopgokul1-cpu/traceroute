@@ -1,0 +1,8 @@
+{
+  "alert_id": "STUB-001",
+  "ts": "2026-12-23T10:30:00Z",
+  "metric": "on_time_rate",
+  "value": 0.0,
+  "baseline": 0.95,
+  "message": "on_time_rate is far below baseline for the 10:25 bucket"
+}
