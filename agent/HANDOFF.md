@@ -1,6 +1,6 @@
 # Agent handoff
 
-Owns `agent/` and `prompts/`. The agent takes one alert, investigates with read-only tools, and writes a verified diagnosis.
+Covers Part C: `agent/`, `prompts/` and `eval/`. The agent takes one alert, investigates with read-only tools, and writes a verified diagnosis.
 
 ## Run it
 
@@ -64,6 +64,46 @@ python -c "from tools import call_tool, reset_evidence; reset_evidence(); print(
 
 Part A must add these to the root `requirements.txt`: the packages in `agent/requirements.txt`.
 
+## Integration checklist
+
+1. Pull the latest code. Copy `.env.example` to `.env`, then add your own `GEMINI_API_KEY`. An older `.env` may lack the database settings.
+2. Install the root `requirements.txt` and `agent/requirements.txt`. Part A should merge the second into the first, so that setup is one command.
+3. Run `python check_contract.py all`. Fix every FAIL.
+4. Run `python -m eval.run`. The practice case needs no Docker.
+5. Start the platform and let it run normally for a while, so the agent has a healthy period to compare with.
+6. Run the agent on one real alert (see "Switch to the real tools").
+7. Build the real eval cases below.
+
+## Test with real faults
+
+One practice case is not enough proof. Aim for 3 to 5 different faults and one false alarm. For each:
+
+1. Note the current UTC time, then inject the fault. Ask Part A for the fault names and how to end a fault.
+   ```bash
+   python platform/inject.py <fault>
+   ```
+2. Wait until a new line appears in `logs/alerts.jsonl`.
+3. Save that alert with its true answer:
+   ```bash
+   python -m eval.run add my-fault-1 --class config_change --component ingestion --start 2026-12-24T10:30:00Z
+   ```
+   `--class` is the true class from CONTRACT.md, `--component` is a word the affected component must contain, and `--start` is the time from step 1. For a false alarm, use `--class false_alarm` and leave out the other two.
+4. Run it: `python -m eval.run --only my-fault-1`
+5. Return the platform to normal before the next fault.
+
+Finish with `python -m eval.run`, which runs all cases and writes `eval/results.md` for the presentation. `--only` overwrites that file with just one case.
+
+If a case fails, read its `report.md` in `traces/eval/`. Improve the general method in `prompts/system.md`; never add the answer to a specific fault, because judges run hidden incidents.
+
+## Results so far (24 Dec, gemini-3.5-flash-lite, practice scenario only)
+
+| Run | Diagnosis | Confidence | Tool calls | Time |
+|---|---|---|---|---|
+| Direct run (`traces/DEMO-STUB-001`) | Correct | 0.95 | 13 | 60 s |
+| Eval run | Correct | 0.95 | 8 | 66 s |
+
+`gemini-3.8-flash` was very slow on a free key: one run was stopped after more than 12 minutes without finishing.
+
 ## How it works
 
 | File | Job |
@@ -93,7 +133,7 @@ Part A must add these to the root `requirements.txt`: the packages in `agent/req
 
 ## Known issues
 
-1. **Diagnosis quality is not yet measured.** Both providers were tested with their real SDKs against local fake APIs. Update this line with the results of your live Gemini runs.
+1. **Tested live on one practice scenario only.** Both runs were correct, but nothing has run against the real platform yet.
 2. **The verifier checks that evidence exists, not that it proves the claim.** A real ID attached to the wrong claim passes. Read `report.md` before demoing.
 3. **The 15-call limit counts data tool calls.** Recording steps (detection, hypotheses, submission) are not counted, but they appear in the trace.
 4. **"Missing evidence" does not alone make a result inconclusive.** The agent may list a nice-to-have and still be supported if its claims have evidence.
