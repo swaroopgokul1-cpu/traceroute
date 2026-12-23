@@ -16,7 +16,7 @@ from .toolbox import Toolbox
 from .verifier import Verification, verify
 
 MAX_TOOL_CALLS = 15      # data tool calls per incident
-MAX_TURNS = 30           # model requests per incident
+MAX_MODEL_CALLS = 12     # model requests per incident (contract limit)
 MAX_REVISIONS = 2        # times a rejected diagnosis may be corrected
 MAX_BAD_RESPONSES = 3    # consecutive truncated or tool-less responses
 
@@ -49,6 +49,7 @@ class Investigation:
             {"role": "user", "content": kickoff.replace("{{ALERT_JSON}}", alert_json)}]
         self.phase = OBSERVE
         self.calls_used = 0
+        self.model_calls = 0
         self.calls_at_hypotheses = 0
         self.detection: dict[str, Any] | None = None
         self.hypotheses: list[dict[str, Any]] = []
@@ -59,8 +60,8 @@ class Investigation:
     # ------------------------------------------------------------------ run
     def run(self) -> Outcome:
         sent, bad, llm_failed = 0, 0, False
-        stop = f"reached the limit of {MAX_TURNS} model requests"
-        for _ in range(MAX_TURNS):
+        stop = f"reached the limit of {MAX_MODEL_CALLS} model calls"
+        for self.model_calls in range(1, MAX_MODEL_CALLS + 1):
             try:
                 response = self.llm.complete(self.system_prompt, self.tools, self.messages)
             except LLMError as exc:
@@ -71,11 +72,13 @@ class Investigation:
             sent = len(self.messages)
             reason = response["stop_reason"]
             calls = [b for b in response["content"] if b["type"] == "tool_use"]
+            print(f"  [model call {self.model_calls}/{MAX_MODEL_CALLS}] {self.phase}: "
+                  + (", ".join(c["name"] for c in calls) or reason), flush=True)
 
             if reason in ("refusal", "model_context_window_exceeded"):
                 stop = f"the model stopped with '{reason}'"
                 break
-            if reason in ("max_tokens", "schema_enforcement_failed"):
+            if reason in ("max_tokens", "schema_enforcement_failed", "malformed_output"):
                 bad += 1  # output may be cut off: discard it and ask again
                 if bad >= MAX_BAD_RESPONSES:
                     stop = f"the model repeatedly stopped with '{reason}'"
@@ -124,7 +127,10 @@ class Investigation:
             handler = {"record_detection": self._record_detection,
                        "record_hypotheses": self._record_hypotheses,
                        "submit_diagnosis": self._submit}.get(name)
-            text, is_error = handler(args) if handler else (f"Unknown tool: {name}", True)
+            try:
+                text, is_error = handler(args) if handler else (f"Unknown tool: {name}", True)
+            except (AttributeError, KeyError, TypeError):
+                text, is_error = "Arguments do not match the tool's schema. Call it again.", True
             self.recorder.event("step", self.phase, name=name, args=args,
                                 accepted=not is_error, reply=text)
         result = {"type": "tool_result", "tool_use_id": call["id"], "content": text}
@@ -200,8 +206,10 @@ class Investigation:
     # -------------------------------------------------------------- helpers
     def _status(self) -> str:
         left = MAX_TOOL_CALLS - self.calls_used
-        text = f"[Status] Phase: {self.phase}. Data tool calls left: {left} of {MAX_TOOL_CALLS}."
-        if left == 0:
+        turns = MAX_MODEL_CALLS - self.model_calls
+        text = (f"[Status] Phase: {self.phase}. Data tool calls left: {left} of {MAX_TOOL_CALLS}. "
+                f"Turns left: {turns} of {MAX_MODEL_CALLS}.")
+        if left == 0 or turns <= 3:
             text += " Finish the remaining recording steps and submit your diagnosis now."
         return text
 
@@ -214,7 +222,8 @@ class Investigation:
             "severity": seen.get("severity", "medium"),
             "affected_component": UNKNOWN,
             "incident_start_ts": seen.get("incident_start_ts"),
-            "root_cause": "", "causal_chain": [], "confidence": 0.0, "evidence_ids": [],
+            "root_cause": "", "causal_chain": [], "confidence": 0.0,
+            "evidence_ids": seen.get("evidence_ids", []),
             "missing_evidence": [f"A completed investigation. This run ended early: {reason}."],
             "timeline": [],
         }

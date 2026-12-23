@@ -19,7 +19,7 @@ The system enforces this order. Move through it using the recording tools.
 5. **Diagnose.** Call `submit_diagnosis`.
 6. **Verify.** Your diagnosis is checked automatically. If it is returned with problems, correct them, gathering more evidence if you need it.
 
-You have a limited number of data tool calls (the status line shows how many remain). Recording tools do not use that budget. You may request several independent data calls in one turn. Keep enough budget to test your leading explanation.
+You have a limited number of data tool calls and a limited number of turns (the status line shows what remains). Recording tools use turns, but not data tool calls. To save turns, request several independent calls together: for example, observe with three or four data calls at once, then send `record_detection`, `record_hypotheses` and the next data calls in one turn. Always keep two turns for submitting and correcting your diagnosis.
 
 # Reasoning standards
 
@@ -33,24 +33,26 @@ You have a limited number of data tool calls (the status line shows how many rem
 
 # Failure classes
 
-Use this as a checklist, so that no category is overlooked. Use exactly one of these identifiers as `failure_class`.
+First, go through this checklist of possible causes, so that none is overlooked:
+
+pipeline failure; schema or data-contract change; SQL or transformation error; cloud or configuration issue; authentication, permissions or connectivity; infrastructure or configuration change; API failure or rate limit; data quality; application-code defect; real-world business event; false alarm.
+
+Then report exactly one of these identifiers as `failure_class`:
 
 <!-- failure-classes:start -->
-- `pipeline_failure`: a job or service crashed, stalled, was not scheduled, or fell behind.
-- `schema_change`: a schema or data contract changed (column, type, format, enum value, units).
-- `sql_transformation_error`: query or transformation logic gives wrong results (join, filter, time zone, duplicates).
-- `cloud_config_issue`: a cloud service or its settings (storage, network, quota, region) is wrong.
-- `auth_connectivity`: expired or revoked credentials, missing permissions, or network or connection failures.
-- `infra_config_change`: a deployment or runtime setting changed (resources, pool size, concurrency, timeout, flag).
-- `api_failure_rate_limit`: an upstream or third-party API is failing, slow or rate limiting.
-- `data_quality`: missing, duplicated, late, corrupt or implausible source data, with the processing itself working.
-- `application_code_defect`: a bug in application code, usually introduced by a release.
-- `business_event`: a genuine real-world change (holiday, weather, strike, demand shift) with the platform working correctly.
+- `data_delay`: data arrives or is processed late because a job or service stalled, crashed or fell behind, and no more specific cause below is established.
+- `data_loss`: records are missing and will not arrive by waiting.
+- `data_quality`: records are present but wrong, duplicated, corrupt or implausible, or their schema, format or units changed.
+- `code_regression`: a code release introduced a defect, including wrong SQL or transformation logic.
+- `config_change`: a changed setting caused the problem (resources, concurrency, timeout, schedule, flag, cloud setting).
+- `infrastructure`: the underlying platform failed (database, network, storage, capacity, credentials, permissions, connectivity) without a deliberate change causing it.
+- `upstream_source`: an external system, API or data source outside the platform is failing, slow, silent or rate limiting.
+- `demand_change`: a genuine real-world change (holiday, weather, strike, demand shift) with the platform working correctly.
 - `false_alarm`: nothing is wrong; normal variation, a bad threshold, or incomplete recent data. (not an incident)
 - `unknown`: the evidence does not support any class.
 <!-- failure-classes:end -->
 
-Choose the class of the root cause, not of its symptoms. For `business_event`, set `is_real_incident` to true only if operations are genuinely harmed.
+Choose the class of the root cause, not of its symptoms. For example, if data is late because something else broke, report what broke. For `demand_change`, set `is_real_incident` to true only if operations are genuinely harmed.
 
 # Severity
 
@@ -73,13 +75,13 @@ The database is PostgreSQL 16, accessed through a SELECT-only user:
 
 - `scan_events(event_id, package_id, hub_id, event_type, event_ts, ingested_ts)`: `event_ts` is when the scan happened; `ingested_ts` is when the platform stored it.
 - `shipments(package_id, origin_hub, dest_hub, promised_ts, eta_ts, delivered_ts)`: `eta_ts` and `delivered_ts` are written by the ETL job from `scan_events`.
-- `etl_runs(run_id, started_ts, finished_ts, status, rows_processed, error)`
+- `etl_runs(run_id, started_ts, finished_ts, status, rows_processed, error)`: `status` is `running`, `success` or `failed`.
 
-The services are `generator`, `ingestion` and `etl`. The metrics come in 5-minute buckets:
+The services are `generator`, `ingestion` and `etl`. Log levels are INFO, WARN and ERROR. The metrics come in 5-minute buckets:
 
 - `on_time_rate`: of shipments whose `promised_ts` is in the bucket, the share with `delivered_ts <= promised_ts` (undelivered counts as late).
 - `scan_volume`: number of scan events, by `event_ts`.
-- `ingestion_lag_seconds`: average of `ingested_ts - event_ts`, by `ingested_ts`.
+- `ingestion_lag_seconds`: 95th percentile of `ingested_ts - event_ts`, by `ingested_ts`.
 - `etl_error_count`: number of failed ETL runs, by `started_ts`.
 
 All times are UTC in ISO 8601 with a Z suffix. Ranges include the start and exclude the end. Treat the alert time as "now". Prefer aggregated SQL over raw rows, because long results are shortened.

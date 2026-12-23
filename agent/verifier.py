@@ -56,19 +56,22 @@ def verify(draft: dict[str, Any], evidence: dict[str, dict[str, Any]], incident_
         bad_inline = [e for e in inline if e not in usable]
         return [] if bad_inline else [e for e in dict.fromkeys(cited) if e in usable]
 
+    def ids_of(item: dict[str, Any]) -> list[Any]:
+        """causal_chain items cite evidence_ids; timeline items cite one evidence_id."""
+        return [item["evidence_id"]] if item.get("evidence_id") else _items(item.get("evidence_ids"))
+
     def check_claims(name: str, text_key: str) -> list[dict[str, Any]]:
         kept = []
         for number, item in enumerate(_items(draft.get(name)), 1):
             item = item if isinstance(item, dict) else {}
             text, label = _text(item.get(text_key)), f"{name}[{number}]"
-            valid = check_ids(label, item.get("evidence_ids"), text)
+            valid = check_ids(label, ids_of(item), text)
             if text and valid:
                 kept.append({**item, text_key: text, "evidence_ids": valid})
             else:
-                if not _items(item.get("evidence_ids")):
+                if not ids_of(item):
                     problems.append(f"{label} cites no evidence.")
-                rejected.append({"where": label, "claim": text,
-                                 "cited": _items(item.get("evidence_ids"))})
+                rejected.append({"where": label, "claim": text, "cited": ids_of(item)})
         return kept
 
     # --- claims ---
@@ -83,7 +86,7 @@ def verify(draft: dict[str, Any], evidence: dict[str, dict[str, Any]], incident_
             rejected.append({"where": "timeline", "claim": item["event"], "cited": item["evidence_ids"]})
         else:
             timeline.append({"ts": to_iso(when), "event": item["event"],
-                             "evidence_ids": item["evidence_ids"]})
+                             "evidence_id": item["evidence_ids"][0]})
     timeline.sort(key=lambda entry: entry["ts"])
 
     root_cause = _text(draft.get("root_cause"))
@@ -159,7 +162,7 @@ def verify(draft: dict[str, Any], evidence: dict[str, dict[str, Any]], incident_
         confidence = min(float(confidence), 0.49)
         root_cause = INCONCLUSIVE_PREFIX + (root_cause or "none found.")
 
-    cited = root_ids + [e for c in chain + timeline for e in c["evidence_ids"]]
+    cited = root_ids + [e for c in chain for e in c["evidence_ids"]] + [t["evidence_id"] for t in timeline]
     values = {
         "incident_id": incident_id,
         "is_real_incident": is_real,

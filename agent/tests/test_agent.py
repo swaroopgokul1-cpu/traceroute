@@ -13,12 +13,15 @@ from pathlib import Path
 import pytest
 
 from agent import tools_stub
-from agent.contract import DIAGNOSIS_FIELDS, load_prompt, parse_failure_classes
+from agent.contract import DIAGNOSIS_FIELDS, load_prompt, parse_failure_classes, parse_ts
+from agent.llm import ask
+from agent.run import load_alert
 from agent.toolbox import MAX_RESULT_CHARS, Toolbox, redact_error
 from agent.contract import dumps
 from agent.verifier import verify
 
 from .fake_api import FakeAPI
+from .fake_gemini import FakeGemini
 
 ROOT = Path(__file__).resolve().parents[2]
 ALERT = ROOT / "agent" / "examples" / "alert_stub.json"
@@ -26,21 +29,21 @@ CLASSES, BENIGN = parse_failure_classes(load_prompt("system.md"))
 A, B = "2026-12-23T08:30:00Z", "2026-12-23T10:30:00Z"
 
 DETECT = ("record_detection", {
-    "is_real_incident": True, "failure_class": "pipeline_failure", "severity": "high",
+    "is_real_incident": True, "failure_class": "data_delay", "severity": "high",
     "incident_start_ts": "2026-12-23T09:12:00Z", "summary": "Rate collapsed", "evidence_ids": ["E1"]})
 HYPOTHESES = ("record_hypotheses", {"hypotheses": [
-    {"id": "H1", "statement": "Processing slowed", "failure_class": "infra_config_change",
+    {"id": "H1", "statement": "Processing slowed", "failure_class": "config_change",
      "expected_evidence": "Growing lag", "status": "open", "evidence_ids": []},
-    {"id": "H2", "statement": "Trucks were | really late", "failure_class": "business_event",
+    {"id": "H2", "statement": "Trucks were | really late", "failure_class": "demand_change",
      "expected_evidence": "Normal lag", "status": "refuted", "evidence_ids": ["E2"]}]})
 GOOD = {
-    "is_real_incident": True, "failure_class": "infra_config_change", "severity": "high",
+    "is_real_incident": True, "failure_class": "config_change", "severity": "high",
     "affected_component": "ingestion", "incident_start_ts": "2026-12-23T09:12:00Z",
     "root_cause": "A config change cut ingestion workers from 8 to 2.",
     "causal_chain": [{"claim": "Workers were cut", "evidence_ids": ["E3"]},
                      {"claim": "Lag grew", "evidence_ids": ["E2"]}],
     "confidence": 0.9, "evidence_ids": ["E3", "E4"], "missing_evidence": [],
-    "timeline": [{"ts": "2026-12-23T09:12:00Z", "event": "Config change", "evidence_ids": ["E3"]}]}
+    "timeline": [{"ts": "2026-12-23T09:12:00Z", "event": "Config change", "evidence_id": "E3"}]}
 OBSERVE = [("get_metric", {"name": "on_time_rate", "start_ts": A, "end_ts": B}),
            ("get_metric", {"name": "ingestion_lag_seconds", "start_ts": A, "end_ts": B})]
 INVESTIGATE = [("get_deploy_history", {"start_ts": A, "end_ts": B}),
@@ -52,8 +55,10 @@ def submit(**changes):
 
 
 def run_cli(api: FakeAPI, tmp_path: Path, *extra, root: Path = ROOT, alert: Path = ALERT, stub=True):
-    env = {**os.environ, "ANTHROPIC_API_KEY": "test", "ANTHROPIC_MODEL": "fake-model",
-           "ANTHROPIC_BASE_URL": api.url, "AGENT_EFFORT": "medium", "NO_PROXY": "127.0.0.1",
+    # Settings here win over .env, so tests never reach a real API.
+    env = {**os.environ, "LLM_PROVIDER": "gemini" if isinstance(api, FakeGemini) else "anthropic_api",
+           "ANTHROPIC_API_KEY": "test", "LLM_MODEL": "fake-model", "ANTHROPIC_BASE_URL": api.url,
+           "GEMINI_API_KEY": "test", "GOOGLE_GEMINI_BASE_URL": api.url, "AGENT_EFFORT": "medium", "NO_PROXY": "127.0.0.1",
            "no_proxy": "127.0.0.1"}
     command = [sys.executable, "-m", "agent.run", "--alert", str(alert), "--out", str(tmp_path), *extra]
     done = subprocess.run(command + (["--stub"] if stub else []), cwd=root, env=env,
@@ -69,8 +74,13 @@ def check(draft, evidence=None):
 
 
 # ------------------------------------------------------------- whole program
-def test_full_run_writes_every_file(tmp_path):
-    with FakeAPI([OBSERVE, [DETECT, HYPOTHESES], INVESTIGATE, [submit()]]) as api:
+@pytest.fixture(params=[FakeAPI, FakeGemini], ids=["claude", "gemini"])
+def fake(request):
+    return request.param
+
+
+def test_full_run_writes_every_file(tmp_path, fake):
+    with fake([OBSERVE, [DETECT, HYPOTHESES], INVESTIGATE, [submit()]]) as api:
         done, files = run_cli(api, tmp_path)
     assert done.returncode == 0, done.stderr
     assert api.violations == []
@@ -90,9 +100,9 @@ def test_full_run_writes_every_file(tmp_path):
     assert "abc123" not in files["trace.json"] and "ops.lead" not in files["trace.json"]
 
 
-def test_tool_budget_and_phase_order_are_enforced(tmp_path):
+def test_tool_budget_and_phase_order_are_enforced(tmp_path, fake):
     one = ("get_metric", {"name": "scan_volume", "start_ts": A, "end_ts": B})
-    with FakeAPI([[submit()], [DETECT], [one, one], [HYPOTHESES], [DETECT, HYPOTHESES], [submit()],
+    with fake([[submit()], [DETECT], [one, one], [HYPOTHESES], [DETECT, HYPOTHESES], [submit()],
                   [one] * 20, [submit()]]) as api:
         done, files = run_cli(api, tmp_path)
     assert done.returncode == 0 and api.violations == []
@@ -125,20 +135,46 @@ def test_repeated_fake_citation_ends_inconclusive(tmp_path):
 
 
 @pytest.mark.parametrize("step", ["refusal", "max_tokens", "end_turn", "schema_enforcement_failed"])
-def test_bad_model_endings_still_give_a_diagnosis(tmp_path, step):
-    with FakeAPI([OBSERVE, step]) as api:
+def test_bad_model_endings_still_give_a_diagnosis(tmp_path, step, fake):
+    with fake([OBSERVE, step]) as api:
         done, files = run_cli(api, tmp_path)
     assert done.returncode == 0 and api.violations == []
     diagnosis = json.loads(files["diagnosis.json"])
     assert diagnosis["failure_class"] == "unknown" and diagnosis["missing_evidence"]
 
 
-def test_api_failure_keeps_the_trace(tmp_path):
-    with FakeAPI([OBSERVE, 401]) as api:
+def test_api_failure_keeps_the_trace(tmp_path, fake):
+    with fake([OBSERVE, 401]) as api:
         done, files = run_cli(api, tmp_path)
     assert done.returncode == 3 and "401" in done.stderr
     assert json.loads(files["usage.json"])["tool_calls"] == 2
     assert json.loads(files["diagnosis.json"])["confidence"] == 0
+
+
+def test_at_most_12_model_calls(tmp_path, fake):
+    one = ("get_metric", {"name": "scan_volume", "start_ts": A, "end_ts": B})
+    with fake([OBSERVE, [DETECT, HYPOTHESES], [one]]) as api:
+        done, files = run_cli(api, tmp_path)
+    assert len(api.requests) == 12 and "12 model calls" in done.stdout + files["report.md"]
+    diagnosis = json.loads(files["diagnosis.json"])
+    assert diagnosis["evidence_ids"] == ["E1"] and diagnosis["confidence"] == 0
+
+
+def test_ask_returns_text(monkeypatch, fake):
+    for name, value in {"LLM_PROVIDER": "gemini" if fake is FakeGemini else "anthropic_api",
+                        "LLM_MODEL": "fake-model", "GEMINI_API_KEY": "test", "ANTHROPIC_API_KEY": "test",
+                        "NO_PROXY": "127.0.0.1", "no_proxy": "127.0.0.1"}.items():
+        monkeypatch.setenv(name, value)
+    with fake(["end_turn"]) as api:
+        monkeypatch.setenv("ANTHROPIC_BASE_URL", api.url)
+        monkeypatch.setenv("GOOGLE_GEMINI_BASE_URL", api.url)
+        assert ask("Be brief.", "Hello") == "..."
+
+
+def test_powershell_utf16_alert_file(tmp_path):
+    path = tmp_path / "alert.json"
+    path.write_text(ALERT.read_text(encoding="utf-8"), encoding="utf-16")
+    assert load_alert(path, parse_ts)["alert_id"] == "STUB-001"
 
 
 def test_alert_id_cannot_escape_the_traces_folder(tmp_path):
@@ -151,33 +187,22 @@ def test_alert_id_cannot_escape_the_traces_folder(tmp_path):
     assert [p.name for p in out.iterdir()] == ["INC-______evil"]
 
 
-def test_real_registry_and_platform_folder(tmp_path):
-    """Swap test: a repo copy with tools/registry.py returning contract envelopes."""
+def test_real_tools_package_and_platform_folder(tmp_path):
+    """Swap test: a repo copy with a tools/ package, as the contract describes."""
     repo = tmp_path / "repo"
     shutil.copytree(ROOT / "agent", repo / "agent")
     shutil.copytree(ROOT / "prompts", repo / "prompts")
     (repo / "platform").mkdir()
     (repo / "platform" / "generator.py").write_text("x = 1\n")
     (repo / "tools").mkdir()
-    (repo / "tools" / "__init__.py").write_text("")
-    (repo / "tools" / "registry.py").write_text(
-        "from agent import tools_stub as s\n"
-        "n = 0\n"
-        "def wrap(tool):\n"
-        "    def call(**args):\n"
-        "        global n\n"
-        "        n += 1\n"
-        "        return {'evidence_id': f'E{n}', 'tool': tool, 'args': args,\n"
-        "                'result': getattr(s, tool)(**args)}\n"
-        "    return call\n"
-        "run_sql, read_logs, get_metric, get_deploy_history = map(\n"
-        "    wrap, ['run_sql', 'read_logs', 'get_metric', 'get_deploy_history'])\n")
+    (repo / "tools" / "__init__.py").write_text("from tools.registry import call_tool, reset_evidence\n")
+    (repo / "tools" / "registry.py").write_text("from agent.tools_stub import call_tool, reset_evidence\n")
     out = tmp_path / "out"
     out.mkdir()
     with FakeAPI([OBSERVE, [DETECT, HYPOTHESES], INVESTIGATE, [submit()]]) as api:
         done, files = run_cli(api, out, root=repo, stub=False)
     assert done.returncode == 0, done.stderr
-    assert json.loads(files["usage.json"])["tools_module"] == "tools.registry"
+    assert json.loads(files["usage.json"])["tools_module"] == "tools"
     assert json.loads(files["verification.json"])["status"] == "supported"
     (repo / "platform" / "__init__.py").write_text("")
     with FakeAPI(["refusal"]) as api:
@@ -221,7 +246,7 @@ def test_empty_draft_does_not_crash():
 
 # ------------------------------------------------------------ tools and code
 def test_long_results_are_shortened_and_errors_redacted(monkeypatch):
-    monkeypatch.setattr(tools_stub, "run_sql", lambda query: [{"n": i, "text": "x" * 50} for i in range(5000)])
+    monkeypatch.setitem(tools_stub._TOOLS, "run_sql", lambda query: [{"n": i, "text": "x" * 50} for i in range(5000)])
     record = Toolbox("agent.tools_stub").call("run_sql", {"query": "select 1"})
     assert len(dumps(record["result"])) <= MAX_RESULT_CHARS and "5000" in record["note"]
     assert record["result"][-1]["n"] == 4999

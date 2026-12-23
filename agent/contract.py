@@ -131,7 +131,7 @@ def build_tool_schemas(failure_classes: list[str]) -> list[dict[str, Any]]:
         _tool("read_logs", "Read log lines of one service in a time range.",
               {"service": {"type": "string", "enum": SERVICES},
                "start_ts": start, "end_ts": end,
-               "level": _nullable({"type": "string", "enum": ["DEBUG", "INFO", "WARNING", "ERROR"]},
+               "level": _nullable({"type": "string", "enum": ["INFO", "WARN", "ERROR"]},
                                   "Only this level, or null for all levels")}),
         _tool("get_metric", "Read a platform metric as a time series.",
               {"name": {"type": "string", "enum": METRICS}, "start_ts": start, "end_ts": end}),
@@ -166,5 +166,6 @@ def build_tool_schemas(failure_classes: list[str]) -> list[dict[str, Any]]:
                "evidence_ids": _list(_STR, "Evidence IDs that directly support root_cause"),
                "missing_evidence": _list(_STR, "Specific data that would raise confidence; empty if none"),
                "timeline": _list(_obj({"ts": _text("UTC ISO 8601"), "event": _STR,
-                                       "evidence_ids": ids}), "Key events in time order")}),
+                                       "evidence_id": _text("The one evidence ID that best supports this")}),
+                                 "Key events in time order")}),
     ]

@@ -11,7 +11,7 @@ from typing import Any
 # ---------------------------------------------------------------------------
 # The only two lines that choose the tools. --stub uses the first.
 STUB_TOOLS_MODULE = "agent.tools_stub"
-REAL_TOOLS_MODULE = "tools.registry"
+REAL_TOOLS_MODULE = "tools"
 # ---------------------------------------------------------------------------
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
@@ -23,7 +23,7 @@ def fail(message: str) -> int:
 
 
 def load_alert(path: Path, parse_ts: Any) -> dict[str, Any]:
-    alert = json.loads(path.read_text(encoding="utf-8-sig"))
+    alert = json.loads(path.read_bytes())  # detects UTF-8 and the UTF-16 that PowerShell writes
     if not isinstance(alert, dict):
         raise ValueError("the alert file must contain one JSON object")
     missing = [k for k in ("alert_id", "ts", "metric", "value", "baseline", "message") if k not in alert]
@@ -53,7 +53,7 @@ def main(argv: list[str] | None = None) -> int:
         from dotenv import load_dotenv
 
         from .contract import dumps, load_prompt, parse_failure_classes, parse_ts
-        from .llm import AnthropicLLM, LLMError
+        from .llm import LLMError, create_llm
         from .loop import Investigation
         from .recorder import Recorder
         from .report import build_report
@@ -67,14 +67,14 @@ def main(argv: list[str] | None = None) -> int:
         prompts = {"system.md": load_prompt("system.md"), "kickoff.md": load_prompt("kickoff.md")}
         classes, benign = parse_failure_classes(prompts["system.md"])
         toolbox = Toolbox(STUB_TOOLS_MODULE if args.stub else REAL_TOOLS_MODULE)
-        llm = AnthropicLLM.from_env()
-    except (OSError, ValueError, ToolboxError, LLMError) as exc:
+        llm = create_llm()
+    except (ImportError, OSError, ValueError, ToolboxError, LLMError) as exc:
         return fail(str(exc))
 
     # alert_id becomes a folder name, so allow only safe characters.
     incident_id = "INC-" + re.sub(r"[^A-Za-z0-9_-]", "_", str(alert["alert_id"]))[:80]
     recorder = Recorder(args.out / incident_id, incident_id, alert, llm.model, llm.effort,
-                        toolbox.module_name, prompts)
+                        llm.sdk_version, toolbox.module_name, prompts)
     print(f"Investigating {incident_id} with {llm.model} and {toolbox.module_name} ...", flush=True)
     outcome = Investigation(incident_id, alert, toolbox, llm, recorder, prompts["system.md"],
                             prompts["kickoff.md"], classes, benign).run()

@@ -52,7 +52,7 @@ def build_report(alert: dict[str, Any], outcome: Outcome, evidence: dict[str, di
                 for i, c in enumerate(d["causal_chain"], 1)]
     if d["timeline"]:
         out += ["", "## Timeline (UTC)", ""]
-        out += [f"- **{t['ts']}** {_inline(t['event'])} {_cite(t['evidence_ids'])}" for t in d["timeline"]]
+        out += [f"- **{t['ts']}** {_inline(t['event'])} ({t['evidence_id']})" for t in d["timeline"]]
     if outcome.hypotheses:
         out += ["", "## Hypotheses considered", "", "| Hypothesis | Status | Evidence |", "|---|---|---|"]
         out += [f"| {_inline(h.get('statement'))} | {_inline(h.get('status'))} | "

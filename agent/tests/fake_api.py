@@ -30,7 +30,7 @@ def check_request(body: dict, previous: dict | None) -> None:
     assert body.get("tool_choice", {"type": "auto"})["type"] in ("auto", "none"), "forced tool use"
     assert body.get("thinking", {"type": "adaptive"})["type"] == "adaptive"
     assert body["messages"][-1]["role"] == "user", "prefill is rejected"
-    for tool in body["tools"]:
+    for tool in body.get("tools", []):
         assert tool["strict"] is True
         check_schema(tool["input_schema"])
     if previous:
@@ -49,6 +49,8 @@ def check_request(body: dict, previous: dict | None) -> None:
 class FakeAPI:
     """script: a list of steps. A step is a list of (tool, args), a stop_reason
     string, or an int HTTP error status. The last step repeats."""
+
+    check = staticmethod(check_request)
 
     def __init__(self, script: list):
         self.script, self.requests, self.violations = script, [], []
@@ -82,7 +84,7 @@ class FakeAPI:
 
     def respond(self, body: dict) -> tuple[int, dict]:
         try:
-            check_request(body, self.requests[-1] if self.requests else None)
+            self.check(body, self.requests[-1] if self.requests else None)
         except AssertionError as exc:
             self.violations.append(str(exc))
             return self.error(400, str(exc))
@@ -90,6 +92,9 @@ class FakeAPI:
         step = self.script[min(len(self.requests), len(self.script)) - 1]
         if isinstance(step, int):
             return self.error(step, "scripted error")
+        return 200, self.reply(step)
+
+    def reply(self, step) -> dict:
         content = [{"type": "thinking", "thinking": "", "signature": f"sig{len(self.requests)}"}]
         reason = step if isinstance(step, str) else "tool_use"
         if isinstance(step, str):
@@ -98,10 +103,10 @@ class FakeAPI:
             for name, args in step:
                 self._ids += 1
                 content.append({"type": "tool_use", "id": f"toolu_{self._ids}", "name": name, "input": args})
-        return 200, {"id": "msg_1", "type": "message", "role": "assistant", "model": "fake-model-1",
-                     "content": content, "stop_reason": reason, "stop_sequence": None,
-                     "usage": {"input_tokens": 100, "output_tokens": 20,
-                               "cache_read_input_tokens": 50, "cache_creation_input_tokens": 10}}
+        return {"id": "msg_1", "type": "message", "role": "assistant", "model": "fake-model-1",
+                "content": content, "stop_reason": reason, "stop_sequence": None,
+                "usage": {"input_tokens": 100, "output_tokens": 20,
+                          "cache_read_input_tokens": 50, "cache_creation_input_tokens": 10}}
 
     @staticmethod
     def error(status: int, message: str) -> tuple[int, dict]:

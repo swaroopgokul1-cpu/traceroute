@@ -8,8 +8,6 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-import anthropic
-
 from .contract import dumps, to_iso
 
 OUTPUT_FILES = ["trace.json", "usage.json", "diagnosis.json", "verification.json", "report.md"]
@@ -17,7 +15,7 @@ OUTPUT_FILES = ["trace.json", "usage.json", "diagnosis.json", "verification.json
 
 class Recorder:
     def __init__(self, folder: Path, incident_id: str, alert: dict[str, Any], model: str,
-                 effort: str | None, tools_module: str, prompts: dict[str, str]):
+                 effort: str | None, sdk_version: str, tools_module: str, prompts: dict[str, str]):
         folder.mkdir(parents=True, exist_ok=True)
         for name in OUTPUT_FILES:  # never mix files from two runs
             (folder / name).unlink(missing_ok=True)
@@ -32,7 +30,7 @@ class Recorder:
         self.meta = {
             "incident_id": incident_id, "started_at": to_iso(datetime.now(timezone.utc)),
             "model": model, "effort": effort or "model default", "tools_module": tools_module,
-            "prompt_version": digest[:12], "sdk_version": f"anthropic {anthropic.__version__}",
+            "prompt_version": digest[:12], "sdk_version": sdk_version,
         }
         self.trace: dict[str, Any] = {**self.meta, "alert": alert, "prompts": prompts, "events": []}
         self.save()
