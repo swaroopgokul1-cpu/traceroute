@@ -1,0 +1,4 @@
+[
+  {"ts": "2026-12-22T10:00:00Z", "service": "generator", "commit": "a1b2c3d", "author": "asha", "message": "Tidy hub list", "config_change": null},
+  {"ts": "2026-12-23T03:55:00Z", "service": "ingestion", "commit": "e4f5a6b", "author": "ravi@example.com", "message": "Tune batch writer", "config_change": {"BATCH_SIZE": {"old": 500, "new": 5}, "DB_PASSWORD": {"old": "OldFakePass1", "new": "NewFakePass2"}}}
+]

@@ -1,0 +1,18 @@
+# Local test database for tools/ only. NOT the real platform.
+name: traceroute-tools-dev
+services:
+  db:
+    image: postgres:16
+    environment:
+      POSTGRES_DB: traceroute
+      POSTGRES_PASSWORD: dev_admin_password
+    ports:
+      - "127.0.0.1:5434:5432"     # the real platform uses 5433
+    volumes:
+      - ./seed.sql:/docker-entrypoint-initdb.d/seed.sql:ro
+    healthcheck:
+      # -h makes this wait until seeding has finished
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U postgres -d traceroute"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
