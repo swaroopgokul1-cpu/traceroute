@@ -1,4 +1,4 @@
-# TraceRoute shared contract, v1.1
+# TraceRoute shared contract, v1.2
 
 Do not change this file without telling the whole team.
 
@@ -82,11 +82,13 @@ Run all of these from the repo root.
 
 ## AI model
 
-- `LLM_PROVIDER=claude_code` calls `claude -p` on the laptop, using that person's own Claude login. Never share a login.
-- `LLM_PROVIDER=anthropic_api` calls the Claude API with `ANTHROPIC_API_KEY`. Judges can use this with their own key.
+- `LLM_PROVIDER=gemini` calls the Gemini API with `GEMINI_API_KEY`. This is the default. Each person makes their own free key.
+- `LLM_PROVIDER=anthropic_api` calls the Claude API with `ANTHROPIC_API_KEY`. It is optional and paid.
+- `LLM_MODEL` sets the exact model. Never hard-code a model name.
 - Part C puts both behind one function in `agent/llm.py`: `ask(system_prompt, user_prompt) -> str`.
-- Run `claude -p` with every built-in tool turned off (`--tools ""`), so the agent can only use our read-only tools.
-- With `claude_code`, remove `ANTHROPIC_API_KEY` from the environment passed to `claude`, so it uses the login.
+- On a rate-limit error (HTTP 429), wait and retry up to 3 times, then stop with a clear message.
+- Use at most 12 model calls per incident, because free keys have a daily limit.
+- Free Gemini keys may let Google use the prompts, so send only our synthetic, masked data.
 
 ## Safety
 
