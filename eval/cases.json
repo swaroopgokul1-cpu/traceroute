@@ -1,0 +1,13 @@
+[
+  {
+    "name": "practice",
+    "alert": "eval/alerts/practice.json",
+    "stub": true,
+    "expected": {
+      "is_real_incident": true,
+      "failure_class": ["config_change"],
+      "component": ["ingestion"],
+      "start_ts": "2026-12-23T09:12:00Z"
+    }
+  }
+]

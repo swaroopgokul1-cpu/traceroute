@@ -1,0 +1,22 @@
+[
+  {
+    "name": "practice",
+    "passed": true,
+    "checks": {
+      "verdict": true,
+      "class": true,
+      "component": true,
+      "start": true
+    },
+    "error": null,
+    "stub": true,
+    "failure_class": "config_change",
+    "confidence": 0.95,
+    "status": "supported",
+    "model": "gemini-3.5-flash-lite",
+    "prompt_version": "2aaa94da8f8f",
+    "llm_calls": 4,
+    "tool_calls": 8,
+    "seconds": 65.76
+  }
+]
