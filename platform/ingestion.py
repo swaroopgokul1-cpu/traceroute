@@ -1,0 +1,91 @@
+"""Takes waiting scans in order, checks the label and marks them as ingested.
+
+A scan is waiting while ingested_ts is empty. A label that can't be read is
+normally tried 3 times and then quarantined (event_type becomes 'quarantined').
+"""
+import re
+import time
+
+from common import connect, effects, log, run_forever, timedelta, utcnow, wait_until_seeded
+
+TICK = 2
+LABEL = re.compile(r"PKG-\d{8}")
+DEFAULT_ATTEMPTS = 3
+RETRY_PAUSE = 10        # seconds between slow retries
+
+
+def waiting(connection, limit):
+    return connection.execute(
+        "SELECT event_id, package_id, hub_id FROM scan_events WHERE ingested_ts IS NULL "
+        "ORDER BY event_ts LIMIT %s", (limit,)).fetchall()
+
+
+def save(connection, ids):
+    if ids:
+        connection.execute("UPDATE scan_events SET ingested_ts = clock_timestamp() "
+                           "WHERE event_id = ANY(%s)", (ids,))
+    return len(ids)
+
+
+def quarantine(connection, event_id):
+    connection.execute("UPDATE scan_events SET ingested_ts = clock_timestamp(), "
+                       "event_type = 'quarantined' WHERE event_id = %s", (event_id,))
+
+
+def attempts_allowed():
+    return effects().get("label_attempts", DEFAULT_ATTEMPTS)
+
+
+def retry_slowly(connection, event_id, label, hub):
+    """Keep retrying one label. Only one other scan gets through between attempts."""
+    attempt = 0
+    saved = 0
+    while attempt < attempts_allowed():
+        attempt += 1
+        count, oldest = connection.execute(
+            "SELECT count(*), extract(epoch FROM clock_timestamp() - min(event_ts)) "
+            "FROM scan_events WHERE ingested_ts IS NULL").fetchone()
+        log("ingestion", "WARN",
+            f"Label {label} from hub {hub} unreadable, attempt {attempt} of {attempts_allowed()}, "
+            f"retrying in {RETRY_PAUSE}s. {count} scans waiting, oldest {float(oldest or 0):.0f}s")
+        time.sleep(RETRY_PAUSE)
+        others = [row[0] for row in waiting(connection, 20)
+                  if row[0] != event_id and LABEL.fullmatch(row[1])]
+        saved += save(connection, others[:1])
+    quarantine(connection, event_id)
+    log("ingestion", "WARN", f"Label {label} from hub {hub} unreadable after {attempt} attempts, "
+                             "moved to quarantine")
+    return saved
+
+
+def main():
+    connection = connect()
+    wait_until_seeded(connection)
+    log("ingestion", "INFO", "Service started")
+    saved, minute = 0, utcnow() + timedelta(minutes=1)
+    while True:
+        good = []
+        for event_id, label, hub in waiting(connection, 2000):
+            if LABEL.fullmatch(label):
+                good.append(event_id)
+                continue
+            allowed = attempts_allowed()
+            if allowed > DEFAULT_ATTEMPTS:
+                saved += save(connection, good)
+                good = []
+                saved += retry_slowly(connection, event_id, label, hub)
+                break                       # the queue has changed, so read it again
+            quarantine(connection, event_id)
+            log("ingestion", "WARN", f"Label {label} from hub {hub} unreadable after "
+                                     f"{allowed} attempts, moved to quarantine")
+        saved += save(connection, good)
+        if utcnow() >= minute:
+            count = connection.execute(
+                "SELECT count(*) FROM scan_events WHERE ingested_ts IS NULL").fetchone()[0]
+            log("ingestion", "INFO", f"Saved {saved} scans, {count} waiting")
+            saved, minute = 0, utcnow() + timedelta(minutes=1)
+        time.sleep(TICK)
+
+
+if __name__ == "__main__":
+    run_forever("ingestion", main)

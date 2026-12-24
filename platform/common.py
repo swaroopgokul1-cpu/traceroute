@@ -1,0 +1,121 @@
+"""Shared helpers for the platform services."""
+import json
+import os
+import random
+import time
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+
+os.umask(0)  # files made inside Docker stay editable on the laptop
+
+ROOT = Path(__file__).resolve().parent.parent
+LOGS = ROOT / "logs"
+ALERTS = ROOT / "alerts"
+DEPLOYS = ROOT / "platform" / "deploys.json"
+RUNTIME = ROOT / "platform" / ".runtime"   # private to the platform, no agent tool reads it
+EFFECTS = RUNTIME / "effects.json"
+ANSWER = RUNTIME / "answer.json"
+
+for folder in (LOGS, ALERTS, RUNTIME):
+    folder.mkdir(parents=True, exist_ok=True)
+
+# hub: share of all parcels
+HUBS = {
+    "DEL-03": 0.20, "BOM-04": 0.18, "BLR-02": 0.16, "CHN-01": 0.14, "HYD-05": 0.08,
+    "CCU-06": 0.07, "PNQ-07": 0.06, "AMD-08": 0.05, "JAI-09": 0.03, "COK-10": 0.03,
+}
+EVENT_TYPES = ("picked_up", "arrived", "departed", "out_for_delivery", "delivered")
+
+
+def utcnow():
+    return datetime.now(timezone.utc)
+
+
+def iso(moment):
+    return moment.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def parse(text):
+    return datetime.fromisoformat(text.replace("Z", "+00:00"))
+
+
+def log(service, level, message, moment=None):
+    line = json.dumps({"ts": iso(moment or utcnow()), "service": service,
+                       "level": level, "message": message})
+    with open(LOGS / f"{service}.log", "a", encoding="utf-8") as handle:
+        handle.write(line + "\n")
+
+
+def write_json(path, data):
+    """Write a file in one move, so readers never see half of it."""
+    temporary = path.with_name(path.name + ".tmp")
+    temporary.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+    os.replace(temporary, path)
+
+
+def effects():
+    """Behaviour changes that are switched on right now. Empty when healthy."""
+    try:
+        data = json.loads(EFFECTS.read_text(encoding="utf-8"))
+    except (FileNotFoundError, json.JSONDecodeError):
+        return {}
+    return data if utcnow() >= parse(data["from"]) else {}
+
+
+def make_deploy(moment, service, author, message, config_change=None):
+    return {"ts": iso(moment), "service": service, "commit": f"{random.getrandbits(28):07x}",
+            "author": author, "message": message, "config_change": config_change}
+
+
+def add_deploy(entry):
+    try:
+        entries = json.loads(DEPLOYS.read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        entries = []
+    entries.append(entry)
+    entries.sort(key=lambda item: item["ts"])
+    write_json(DEPLOYS, entries)
+
+
+def connect(user="APP", autocommit=True):
+    """Connect to the database, waiting up to a minute for it to start."""
+    import psycopg
+    defaults = {"APP": ("app_writer", "local_writer_pw"),
+                "AGENT": ("agent_reader", "local_reader_pw")}[user]
+    settings = dict(
+        host=os.getenv("DB_HOST", "localhost"),
+        port=os.getenv("DB_PORT", "5433"),
+        dbname=os.getenv("DB_NAME", "traceroute"),
+        user=os.getenv(f"{user}_DB_USER", defaults[0]),
+        password=os.getenv(f"{user}_DB_PASSWORD", defaults[1]),
+        autocommit=autocommit,
+        connect_timeout=5,
+    )
+    for attempt in range(30):
+        try:
+            return psycopg.connect(**settings)
+        except psycopg.OperationalError:
+            if attempt == 29:
+                raise
+            time.sleep(2)
+
+
+def wait_until_seeded(connection):
+    """Wait for the generator to load the 72 hours of history."""
+    while not connection.execute("SELECT EXISTS (SELECT 1 FROM etl_runs)").fetchone()[0]:
+        time.sleep(1)
+
+
+def run_forever(service, work):
+    """Keep a service alive. If the database drops, log it and reconnect."""
+    while True:
+        try:
+            work()
+        except Exception as error:  # noqa: BLE001 - a service must not die silently
+            text = str(error).strip().splitlines()
+            log(service, "ERROR", f"Service restarting after: {text[0] if text else error!r}")
+            print(repr(error), flush=True)
+            time.sleep(5)
+
+
+__all__ = [name for name in globals() if not name.startswith("_")] + ["timedelta"]

@@ -1,0 +1,67 @@
+# TraceRoute: simulated parcel-tracking platform.
+# Start it with "make up". Settings come from .env, with safe local defaults.
+
+x-worker: &worker
+  build:
+    context: ./platform
+  image: traceroute-platform
+  restart: unless-stopped
+  depends_on:
+    db:
+      condition: service_healthy
+  environment:
+    DB_HOST: db
+    DB_PORT: "5432"
+    DB_NAME: ${DB_NAME:-traceroute}
+    APP_DB_USER: ${APP_DB_USER:-app_writer}
+    APP_DB_PASSWORD: ${APP_DB_PASSWORD:-local_writer_pw}
+    AGENT_DB_USER: ${AGENT_DB_USER:-agent_reader}
+    AGENT_DB_PASSWORD: ${AGENT_DB_PASSWORD:-local_reader_pw}
+    PYTHONUNBUFFERED: "1"
+    PYTHONDONTWRITEBYTECODE: "1"
+  volumes:
+    - ./platform:/app/platform
+    - ./logs:/app/logs
+    - ./alerts:/app/alerts
+
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${DB_ADMIN_PASSWORD:-local_admin_pw}
+      POSTGRES_DB: ${DB_NAME:-traceroute}
+      APP_DB_USER: ${APP_DB_USER:-app_writer}
+      APP_DB_PASSWORD: ${APP_DB_PASSWORD:-local_writer_pw}
+      AGENT_DB_USER: ${AGENT_DB_USER:-agent_reader}
+      AGENT_DB_PASSWORD: ${AGENT_DB_PASSWORD:-local_reader_pw}
+    ports:
+      - "127.0.0.1:${DB_PORT:-5433}:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./platform/db/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U postgres -d $$POSTGRES_DB"]
+      interval: 2s
+      timeout: 3s
+      retries: 60
+
+  generator:
+    <<: *worker
+    command: ["python", "platform/generator.py"]
+
+  ingestion:
+    <<: *worker
+    command: ["python", "platform/ingestion.py"]
+
+  etl:
+    <<: *worker
+    command: ["python", "platform/etl.py"]
+
+  alert:
+    <<: *worker
+    command: ["python", "platform/alert.py"]
+
+volumes:
+  pgdata:
