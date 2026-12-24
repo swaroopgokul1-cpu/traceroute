@@ -1,1 +1,3 @@
 -r platform/requirements.txt
+-r tools/requirements.txt
+-r agent/requirements.txt

@@ -117,7 +117,6 @@ def seed(connection):
         write_old_logs(now, runs, scans)
         write_old_deploys(now)
     connection.execute("ANALYZE")
-    log("generator", "INFO", "Service started")
 
 
 def write_old_logs(now, runs, scans):

@@ -4,7 +4,7 @@ PY := $(shell test -x .venv/bin/python && echo .venv/bin/python || echo python3)
 WORKERS := generator ingestion etl alert
 RUN := docker compose exec -T generator python
 
-.PHONY: up down reset inject reveal check demo eval logs clean
+.PHONY: up down reset inject reveal check demo eval live logs clean
 
 up:
 	@test -f .env || cp .env.example .env
@@ -37,6 +37,10 @@ demo:
 
 eval:
 	$(PY) -m eval.run
+
+# Tests the agent on real faults, about 6 minutes each: make live, or make live FAULTS="schema_change"
+live:
+	$(PY) -m eval.live $(FAULTS)
 
 logs:
 	tail -n 20 logs/generator.log logs/ingestion.log logs/etl.log

@@ -61,7 +61,6 @@ def retry_slowly(connection, event_id, label, hub):
 def main():
     connection = connect()
     wait_until_seeded(connection)
-    log("ingestion", "INFO", "Service started")
     saved, minute = 0, utcnow() + timedelta(minutes=1)
     while True:
         good = []

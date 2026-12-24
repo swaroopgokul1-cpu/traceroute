@@ -1,0 +1,55 @@
+{
+  "incident_id": "INC-ALT-20261224-064542",
+  "is_real_incident": true,
+  "failure_class": "code_regression",
+  "severity": "medium",
+  "affected_component": "etl",
+  "incident_start_ts": "2026-12-24T06:44:02Z",
+  "root_cause": "A code regression in the ETL service deploy introduced a query referencing a non-existent database column (e.scan_ts instead of event_ts), causing continuous ETL run failures.",
+  "causal_chain": [
+    {
+      "claim": "A code deploy at 2026-12-24T06:44:02Z updated the ETL job to use a non-existent column e.scan_ts.",
+      "evidence_ids": [
+        "E5"
+      ]
+    },
+    {
+      "claim": "Subsequent ETL runs failed starting at 2026-12-24T06:44:21Z with column e.scan_ts does not exist errors.",
+      "evidence_ids": [
+        "E4",
+        "E6"
+      ]
+    },
+    {
+      "claim": "This triggered the etl_error_count alert.",
+      "evidence_ids": [
+        "E1"
+      ]
+    }
+  ],
+  "confidence": 1.0,
+  "evidence_ids": [
+    "E1",
+    "E4",
+    "E5",
+    "E6"
+  ],
+  "missing_evidence": [],
+  "timeline": [
+    {
+      "ts": "2026-12-24T06:44:02Z",
+      "event": "ETL service deploy with commit d6c1bd1 ('Use new scan time column in shipment update')",
+      "evidence_id": "E5"
+    },
+    {
+      "ts": "2026-12-24T06:44:21Z",
+      "event": "First failed ETL run (Run 8643) with error 'column e.scan_ts does not exist'",
+      "evidence_id": "E4"
+    },
+    {
+      "ts": "2026-12-24T06:45:42Z",
+      "event": "ETL error count alert triggered",
+      "evidence_id": "E1"
+    }
+  ]
+}

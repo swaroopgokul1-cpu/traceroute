@@ -81,7 +81,6 @@ def run_once(connection):
 def main():
     connection = connect()
     wait_until_seeded(connection)
-    log("etl", "INFO", "Service started")
     last = utcnow()
     while True:
         if (utcnow() - last).total_seconds() > INTERVAL * 3:

@@ -10,6 +10,9 @@ from common import (ALERTS, LOGS, connect, iso, run_forever, timedelta, utcnow, 
                     write_json)
 
 CHECK_EVERY = 15
+# Checks in a row before an alert. Volume waits about 2 minutes longer, so that
+# a short gap is not reported and the drop is clear in the data.
+CONFIRM = {"scan_volume": 10}
 CLEAR_AFTER = 20        # healthy checks in a row before a new alert is allowed (5 minutes)
 
 
@@ -112,7 +115,7 @@ def main():
             streak[metric] = streak.get(metric, 0) + 1 if result else 0
             if result:
                 found[metric] = result
-        ready = [metric for metric in found if streak[metric] >= 2]
+        ready = [metric for metric in found if streak[metric] >= CONFIRM.get(metric, 2)]
         quiet = 0 if found else quiet + 1
         if is_open and quiet >= CLEAR_AFTER:
             is_open = False
