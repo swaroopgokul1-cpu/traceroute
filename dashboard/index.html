@@ -1,0 +1,581 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TraceRoute</title>
+<link rel="icon" href="data:,">
+<style>
+:root{
+  --page:#eef3f7; --paper:#fff; --ink:#10222f; --soft:#4d626f; --line:#d3dce3; --hair:#e6ecf0;
+  --navy:#0e2a43; --blue:#1b5fa8; --blue-pale:#e4eef9;
+  --bad:#b3310f; --bad-pale:#fdece6; --warn:#855000; --warn-pale:#fef3dc; --warn-line:#d08a1d;
+  --ok:#17704a; --ok-pale:#e0f3e9;
+  color-scheme:light;
+}
+*,*::before,*::after{box-sizing:border-box}
+body{margin:0;background:var(--page);color:var(--ink);
+  font:16px/1.5 "Avenir Next","Segoe UI",system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+h1,h2,h3,p,ol,ul,dl,dd{margin:0;padding:0}
+ol,ul{list-style:none}
+button,select{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:3px solid #5b9be0;outline-offset:2px}
+.wrap{max-width:1380px;margin:0 auto;padding:0 28px}
+
+.bar{background:var(--navy);color:#fff}
+.bar .wrap{display:flex;align-items:center;gap:16px;min-height:62px;flex-wrap:wrap}
+.brand{display:flex;align-items:center;gap:11px;font-size:21px;font-weight:700}
+.about{flex:1;min-width:180px;color:#bccddb}
+.switch{display:flex;border:1px solid #4a6780;border-radius:6px;overflow:hidden}
+.switch button{border:0;background:none;color:#dbe6ef;padding:6px 14px}
+.switch [aria-pressed=true]{background:#fff;color:var(--navy);font-weight:600}
+.ghost{background:none;border:1px solid #4a6780;border-radius:6px;color:#fff;padding:6px 14px}
+.ghost:hover,.switch button:hover:not([aria-pressed=true]){background:#1c4166}
+
+/* The guide: which of four steps we are on, and the one thing to do next */
+.guide{background:var(--paper);border-bottom:1px solid var(--line)}
+.steps{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;padding-top:18px}
+.steps li{display:flex;align-items:center;gap:10px;color:var(--soft);border-bottom:4px solid var(--line);padding-bottom:10px}
+.steps i{flex:none;width:28px;height:28px;border-radius:50%;display:grid;place-items:center;font-style:normal;font-weight:700;
+  background:var(--hair);color:var(--soft)}
+.steps .past{border-color:var(--ok);color:var(--ink)}.steps .past i{background:var(--ok);color:#fff}
+.steps .here{border-color:var(--blue);color:var(--ink);font-weight:700}.steps .here i{background:var(--blue);color:#fff}
+.now{display:flex;align-items:center;gap:20px 32px;padding:22px 0 24px;flex-wrap:wrap}
+.now>div:first-child{flex:1;min-width:300px}
+.now h2{font-size:27px;line-height:1.25;font-weight:700;letter-spacing:-.01em;text-wrap:balance}
+.now p{font-size:17px;color:var(--soft);margin-top:4px;max-width:70ch}
+.now .error{color:var(--bad);font-weight:600}
+.acts{display:flex;gap:12px;flex-wrap:wrap}
+.main,.second{border-radius:8px;padding:12px 22px;font-weight:600;font-size:17px;border:2px solid var(--blue)}
+.main{background:var(--blue);color:#fff}.main:hover{background:#154d8a;border-color:#154d8a}
+.second{background:var(--paper);color:var(--blue)}.second:hover{background:var(--blue-pale)}
+button:disabled{opacity:.55;cursor:default}
+.spin{display:inline-block;width:20px;height:20px;border:3px solid var(--blue-pale);border-top-color:var(--blue);border-radius:50%;
+  animation:spin 1s linear infinite;vertical-align:-3px;margin-right:10px}
+@keyframes spin{to{transform:rotate(1turn)}}
+
+.sect{display:flex;align-items:baseline;gap:14px;margin:26px 0 10px;flex-wrap:wrap}
+.sect h2{font-size:20px;font-weight:700}
+.sect p{color:var(--soft)}
+
+/* The parcel's journey */
+.journey{background:var(--paper);border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.stages{display:grid;grid-template-columns:repeat(4,1fr)}
+.stage{display:flex;flex-direction:column;justify-content:flex-start;position:relative;padding:20px 22px 16px;min-width:0;border:0;border-right:1px solid var(--hair);background:none;text-align:left;font-size:16px}
+.stage:last-child{border-right:0}
+.stage:hover{background:#f7fafd}
+.track{display:block;position:relative;height:22px;margin:0 -22px 10px}
+.track::before{content:"";position:absolute;left:0;right:-1px;top:9px;height:4px;background:#8db4de}
+.stage:first-child .track::before{left:32px}.stage:last-child .track::before{right:calc(100% - 32px)}
+.track i{position:absolute;left:22px;top:0;width:22px;height:22px;border-radius:50%;background:var(--paper);border:5px solid var(--blue)}
+.stage.alert .track i{border-color:var(--warn-line)}
+.stage.origin .track i{border-color:var(--bad);background:var(--bad);box-shadow:0 0 0 5px #f8d3c8}
+.flag{position:absolute;left:54px;top:-3px;font-size:14px;font-weight:600;line-height:28px;padding:0 10px;border-radius:5px;white-space:nowrap}
+.flag.origin{background:var(--bad);color:#fff}.flag.alert{background:var(--warn-pale);color:var(--warn);box-shadow:inset 0 0 0 1px var(--warn-line)}
+.stage b{display:block;font-size:18px}
+.does{display:block;color:var(--soft);font-size:15px;min-height:45px}
+.value{display:block;font-size:26px;font-weight:600;line-height:1.3;font-variant-numeric:tabular-nums;margin-top:6px}
+.value small{font-size:15px;font-weight:400;color:var(--soft)}
+.stage.alert .value small{color:var(--warn);font-weight:600}
+.stage svg{display:block;width:100%;height:66px;margin-top:auto;padding-top:0;overflow:visible}
+
+.work{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,6fr);gap:22px;margin-bottom:40px;align-items:start}
+.panel{background:var(--paper);border:1px solid var(--line);border-radius:10px;padding:22px 26px 26px;min-width:0}
+.panel>h2{font-size:20px;font-weight:700}
+.sub{color:var(--soft);margin-bottom:16px}
+.tools{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:18px}
+.chip,.pick{border:1px solid var(--line);border-radius:6px;background:var(--paper);padding:6px 12px;font-size:15px}
+.chip:hover{border-color:var(--blue);color:var(--blue)}
+.pick{max-width:100%}
+.phase{font-weight:700;padding:10px 0 6px 38px;position:relative}
+.phase:first-child{padding-top:0}
+.stop{position:relative;padding:0 0 14px 38px;overflow-wrap:anywhere}
+.stop::before,.phase::before{content:"";position:absolute;left:10px;top:0;bottom:0;width:3px;background:#b8d0ea}
+.route>li:first-child::before{top:12px}.route.done>li:last-child::before{bottom:auto;height:12px}
+.stop::after{content:"";position:absolute;left:2px;top:3px;width:19px;height:19px;border-radius:50%;background:var(--paper);border:4px solid var(--blue)}
+.stop.decide::after{background:var(--blue)}
+.stop.returned::after{border-color:var(--warn-line);background:var(--warn-pale)}
+.stop.new{animation:arrive .35s ease-out}
+@keyframes arrive{from{opacity:0;transform:translateY(8px)}}
+.detail{color:var(--soft);font-size:15px;display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden}
+.hyp{margin-top:6px;font-size:15px;border:1px solid var(--hair);border-radius:6px}
+.hyp li{display:grid;grid-template-columns:96px 1fr;gap:8px;padding:8px 12px}
+.hyp li+li{border-top:1px solid var(--hair)}
+.hyp span{font-weight:600;color:var(--soft)}
+.hyp .supported span{color:var(--ok)}.hyp .refuted span{color:var(--bad)}.hyp .refuted div{color:var(--soft)}
+.ev{display:inline-block;border:1px solid #9dbfe3;border-radius:5px;background:var(--blue-pale);color:#124578;
+  font-size:14px;font-weight:600;padding:0 8px;margin-left:7px;line-height:24px;white-space:nowrap}
+.ev:hover{background:var(--blue);border-color:var(--blue);color:#fff}
+.ev.failed{border-color:var(--warn-line);background:var(--warn-pale);color:var(--warn)}
+
+.verdict{display:inline-block;font-weight:600;padding:4px 12px;border-radius:5px;background:var(--bad);color:#fff}
+.verdict.harmless{background:var(--ok)}.verdict.unsure{background:var(--warn)}
+.simple{font-size:26px;line-height:1.3;font-weight:700;letter-spacing:-.01em;margin:12px 0 14px;text-wrap:balance}
+.own{border-left:4px solid var(--blue);padding:2px 0 2px 16px;margin-bottom:20px;overflow-wrap:anywhere}
+.own b{display:block;color:var(--soft);font-weight:600;font-size:15px}
+.facts{display:grid;grid-template-columns:repeat(3,1fr);gap:18px;border-block:1px solid var(--line);padding:14px 0;margin-bottom:20px}
+.facts dt{color:var(--soft);font-size:15px}.facts dd{font-weight:600;font-size:18px;overflow-wrap:anywhere}
+.meter{height:7px;background:var(--line);border-radius:4px;margin-top:5px;overflow:hidden}.meter i{display:block;height:100%;background:var(--blue)}
+.panel h3{font-size:17px;font-weight:700;margin-bottom:8px}
+.chain{margin-bottom:22px;counter-reset:n}
+.chain li{position:relative;padding:4px 0 10px 40px;counter-increment:n}
+.chain li::before{content:counter(n);position:absolute;left:0;top:3px;width:27px;height:27px;border-radius:50%;background:var(--blue-pale);
+  color:var(--blue);font-weight:700;display:grid;place-items:center;font-size:15px}
+.times{display:grid;grid-template-columns:max-content 1fr;gap:6px 16px;margin-bottom:22px}
+.times dt{font-weight:600;font-variant-numeric:tabular-nums}
+.missing{list-style:disc;padding-left:20px}
+.truth{margin-top:22px;padding:16px 20px;background:var(--ok-pale);border-radius:8px;overflow-wrap:anywhere}
+.empty{color:var(--soft);font-size:17px;max-width:46ch}
+
+dialog{border:0;border-radius:12px;padding:0;width:min(820px,94vw);max-height:88vh;color:var(--ink)}
+dialog::backdrop{background:rgba(14,42,67,.6)}
+.sheet{padding:24px 28px 28px}
+.top{display:flex;justify-content:space-between;align-items:start;gap:16px;margin-bottom:6px}
+.top h2{font-size:23px;line-height:1.3}
+.close{border:1px solid var(--line);background:var(--paper);border-radius:6px;padding:4px 14px}
+.sheet>p{color:var(--soft);font-size:17px;margin-bottom:14px;max-width:66ch}
+.cards{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.card{display:flex;flex-direction:column;justify-content:flex-start;border:2px solid var(--line);border-radius:10px;background:var(--paper);padding:14px 18px;text-align:left}
+.card:hover{border-color:var(--blue);background:var(--blue-pale)}
+.card b{display:block;font-size:18px}.card span{color:var(--soft)}
+.card.any{grid-column:1/-1;border-color:var(--blue)}
+.help li{display:grid;grid-template-columns:150px 1fr;gap:14px;padding:12px 0;border-top:1px solid var(--hair);font-size:17px}
+.scroll{overflow:auto;max-height:50vh;border:1px solid var(--line);border-radius:8px}
+.scroll table{border-collapse:collapse;width:100%;font-size:14.5px}
+.scroll th{position:sticky;top:0;background:#f3f7fa;text-align:left}
+.scroll th,.scroll td{padding:7px 12px;border-bottom:1px solid var(--hair);vertical-align:top;overflow-wrap:anywhere}
+.scroll .c-time,.scroll .c-level,.scroll .c-service{white-space:nowrap}
+.scroll .WARN{background:var(--warn-pale)}.scroll .ERROR{background:var(--bad-pale)}
+.sheet pre{white-space:pre-wrap;overflow-wrap:anywhere;font:13px/1.5 Menlo,Consolas,monospace;background:var(--page);border-radius:8px;padding:12px 14px;margin:0 0 14px;max-height:160px;overflow:auto}
+
+@media (prefers-reduced-motion:reduce){.spin,.stop.new{animation:none}}
+@media (max-width:1000px){.stages{grid-template-columns:1fr 1fr}.stage:nth-child(2){border-right:0}
+  .stage:nth-child(-n+2){border-bottom:1px solid var(--hair)}.track::before{left:0!important;right:0!important}
+  .work{grid-template-columns:minmax(0,1fr)}}
+@media (max-width:620px){.wrap{padding:0 14px}.about{display:none}.stages,.cards{grid-template-columns:1fr}
+  .stage{border-right:0;border-bottom:1px solid var(--hair)}.steps span{display:none}.steps li{justify-content:center}
+  .facts{grid-template-columns:1fr}.now h2{font-size:22px}.panel{padding:18px}.help li{grid-template-columns:1fr;gap:2px}
+  .bar .wrap{padding-top:10px;padding-bottom:10px}}
+</style>
+</head>
+<body>
+<div class="bar"><div class="wrap">
+  <h1 class="brand"><svg width="34" height="22" viewBox="0 0 34 22" aria-hidden="true"><path d="M5 17H14L20 5H29" fill="none" stroke="#7fb4ea" stroke-width="3"/><circle cx="5" cy="17" r="4" fill="#0e2a43" stroke="#fff" stroke-width="2.5"/><circle cx="29" cy="5" r="4.5" fill="#ff7b52"/></svg>TraceRoute</h1>
+  <p class="about">An AI detective for parcel problems</p>
+  <div class="switch" role="group" aria-label="Choose the wording">
+    <button id="simple">Simple</button><button id="technical">Technical</button>
+  </div>
+  <button class="ghost" id="help">How it works</button>
+</div></div>
+
+<div class="guide"><div class="wrap">
+  <ol class="steps" id="steps"></ol>
+  <div class="now"><div role="status"><h2 id="title">Connecting</h2><p id="text"></p><p class="error" id="error"></p></div><div class="acts" id="acts"></div></div>
+</div></div>
+
+<div class="wrap">
+  <div class="sect"><h2>A parcel’s journey</h2><p id="hint"></p></div>
+  <section class="journey"><div class="stages" id="stages"></div></section>
+  <div class="sect"><h2 id="which">The investigation</h2><select class="pick" id="pick" aria-label="Choose an investigation" hidden></select></div>
+  <main class="work">
+    <section class="panel"><h2 id="didTitle"></h2><p class="sub" id="did"></p><div class="tools" id="tools"></div><div id="route"></div></section>
+    <section class="panel"><h2 id="foundTitle"></h2><div id="found"></div></section>
+  </main>
+</div>
+<dialog id="dialog"><div class="sheet" id="sheet"></div></dialog>
+
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const NS = "http://www.w3.org/2000/svg";
+let simple = true;
+try { simple = localStorage.getItem("traceroute-words") !== "technical"; } catch (e) {}
+const say = (easy, exact) => simple ? easy : exact;
+
+/* ---- words ---- */
+const STAGES = [
+  { metric: "scan_volume", easy: "Parcel hubs", exact: "Hubs", does: "Workers scan each parcel",
+    unit: ["scans in 5 minutes", "scans, 5 min"], format: v => Math.round(v).toLocaleString("en-IN"),
+    more: "Ten hubs across India scan every parcel when it arrives, leaves and is delivered. If this number suddenly drops, a hub may be offline, or scanning may be paused." },
+  { metric: "ingestion_lag_seconds", easy: "Receiving scans", exact: "Ingestion", does: "The system collects the scans",
+    unit: ["seconds of delay", "s delay (p95)"], format: v => v < 10 ? v.toFixed(1) : String(Math.round(v)),
+    more: "Scans are sent to a central system. This number shows how long they take to arrive. A few seconds is normal. Minutes mean something is holding up the queue." },
+  { metric: "etl_error_count", easy: "Updating records", exact: "ETL", does: "Each parcel’s record is updated",
+    unit: ["failed updates in 5 minutes", "failed runs, 5 min"], format: v => String(v > 0 && v < 1 ? 0 : Math.round(v)),
+    more: "Every 30 seconds a job reads the new scans and updates each parcel’s record. Engineers call this ETL. This number counts how often the job failed. Zero is normal." },
+  { metric: "on_time_rate", easy: "Deliveries", exact: "Deliveries", does: "Parcels reach customers",
+    unit: ["delivered on time", "on time, 5 min"], format: v => Math.round(v * 100) + "%",
+    more: "This shows how many parcels arrived by the promised time. About 94% is normal. If records stop updating, this falls even when the parcels really did arrive." },
+];
+const SERVICE = { generator: "the hubs", ingestion: "receiving scans", etl: "updating records" };
+const PHASE = { Observe: "Looking around", Detect: "Is it real?", Hypothesise: "Is it real?",
+  Investigate: "Checking the clues", Diagnose: "Naming the cause", Verify: "Double-checking" };
+const CLASS = {
+  code_regression: ["A software update went wrong", p => `A software update broke something ${p}.`],
+  config_change: ["A setting was changed", p => `A changed setting is causing trouble ${p}.`],
+  infrastructure: ["Equipment, power or network failed", p => `Equipment, power or the network failed ${p}.`],
+  upstream_source: ["Something that sends data changed or failed", p => `Something that sends data changed or failed ${p}.`],
+  data_quality: ["Data arrived in the wrong form", p => `Data is arriving in a form the system doesn’t understand. It started ${p}.`],
+  data_delay: ["Work is running late", p => `Work is piling up and running late ${p}.`],
+  data_loss: ["Some data is missing", p => `Some data has gone missing ${p}.`],
+  demand_change: ["The number of parcels really changed", () => "The number of parcels really changed. The system itself is fine."],
+  false_alarm: ["Nothing is wrong", () => "Nothing is broken. The alert has a harmless explanation."],
+  unknown: ["Not clear", () => "The agent isn’t sure what happened."],
+};
+const FAULTS = [
+  ["bad_sql_in_etl", "Bad software update", "A mistake stops parcel records from updating"],
+  ["stuck_ingestion", "Stuck queue", "One damaged label holds up every scan"],
+  ["real_hub_outage", "Hub goes offline", "A large hub stops sending scans"],
+  ["false_alarm", "Planned pause", "Nothing is really wrong. Will the agent notice?"],
+  ["schema_change", "New scanner language", "Scanners start using a new word for “delivered”"],
+  ["prompt_injection_in_logs", "Trick message", "A real problem, plus a fake note that tries to fool the AI"],
+];
+const words = s => String(s || "").replaceAll("_", " ");
+const sentence = s => { s = words(s); return s.charAt(0).toUpperCase() + s.slice(1); };
+const time = ts => ts ? String(ts).slice(11, 19) : "";
+const clue = id => say("Clue " + id.slice(1), id);
+
+function stageOf(component) {
+  const c = String(component || "").toLowerCase();
+  if (/etl/.test(c)) return STAGES[2];
+  if (/ingest/.test(c)) return STAGES[1];
+  if (/hub|scanner|generator|\b[a-z]{3}-\d{2}\b/.test(c)) return STAGES[0];
+  return null;
+}
+function placeOf(component) {
+  const hub = /\b[A-Z]{3}-\d{2}\b/.exec(component || ""), stage = stageOf(component);
+  if (hub) return "at hub " + hub[0];
+  return stage ? { "Parcel hubs": "at the parcel hubs", "Receiving scans": "where scans are received",
+                   "Updating records": "where parcel records are updated" }[stage.easy] : "in the system";
+}
+function describe(tool, args) {
+  const a = args || {};
+  if (tool === "get_metric") {
+    const s = STAGES.find(x => x.metric === a.name);
+    return say({ scan_volume: "Checked how many scans came in", ingestion_lag_seconds: "Checked how long scans take to arrive",
+      etl_error_count: "Checked for failed record updates", on_time_rate: "Checked how many parcels were on time" }[a.name] || "Checked a number",
+      "get_metric: " + (a.name || (s && s.metric)));
+  }
+  if (tool === "read_logs") return say(`Read the diary for ${SERVICE[a.service] || a.service}`, `read_logs: ${a.service}${a.level ? ", " + a.level : ""}`);
+  if (tool === "get_deploy_history") return say("Checked what was changed recently", "get_deploy_history");
+  return say("Looked something up in the records", "run_sql");
+}
+
+/* ---- building the page. Text from logs and the AI is only ever added as text, never as HTML ---- */
+function el(tag, cls, text, ...children) {
+  const node = document.createElement(tag);
+  if (cls) node.className = cls;
+  if (text != null && text !== "") node.textContent = text;
+  node.append(...children.filter(Boolean));
+  return node;
+}
+function button(cls, text, click) {
+  const b = el("button", cls, text);
+  b.onclick = click;
+  return b;
+}
+function svg(tag, attrs, parent) {
+  const node = document.createElementNS(NS, tag);
+  for (const k in attrs) node.setAttribute(k, attrs[k]);
+  parent.append(node);
+  return node;
+}
+function open(title, intro, ...content) {
+  $("sheet").replaceChildren(el("div", "top", null, el("h2", null, title), button("close", "Close", () => $("dialog").close())));
+  if (intro) $("sheet").append(el("p", null, intro));
+  $("sheet").append(...content.filter(Boolean));
+  if (!$("dialog").open) $("dialog").showModal();
+}
+$("dialog").addEventListener("click", e => { if (e.target === $("dialog")) $("dialog").close(); });
+
+/* ---- state ---- */
+let view = null, points = [], platformDown = false, serverDown = false, wanted = "", drawn = "", shown = null, timer = null, truth = null, sending = false;
+let guideKey = "", seen = 1e9;
+
+async function get(path) {
+  const r = await fetch(path), body = await r.json();
+  if (!r.ok) throw new Error(body.error);
+  return body;
+}
+async function act(path, data) {
+  if (sending) return;
+  sending = true; drawGuide();
+  try {
+    const r = await fetch(path, { method: "POST", headers: { "Content-Type": "application/json", "X-TraceRoute": "1" }, body: JSON.stringify(data || {}) });
+    const body = await r.json();
+    sending = false;
+    if (path !== "/api/answer") { wanted = ""; truth = null; stopReplay(); await load(); }
+    if (body.error) { $("error").textContent = body.error; }
+    return body;
+  } catch (e) { sending = false; serverDown = true; drawGuide(); }
+}
+
+/* ---- the guide ---- */
+function guide() {
+  const { alert, run, lab } = view, current = run && run.current ? run : null;
+  const stage = alert && STAGES.find(s => s.metric === alert.metric);
+  if (platformDown && lab.busy !== "repair") return { step: 1, title: "The platform isn’t running", text: "Open Docker Desktop, then run this in Terminal: make up", acts: [] };
+  if (lab.busy === "repair") return { step: 1, spin: true, title: "Repairing the platform", text: "This takes about a minute. Everything goes back to normal.", acts: [] };
+  if (lab.busy === "agent" || current && !current.diagnosis && !lab.error) return { step: 3, spin: true, title: "The agent is investigating", text: "Watch its steps appear below. This usually takes less than a minute.", acts: [] };
+  if (alert && lab.error.startsWith("The agent stopped")) return { step: 3, title: "The agent couldn’t finish", text: "The reason is shown below. If it’s a limit, wait a minute and try again.",
+    acts: [["main", "Ask again", () => act("/api/investigate")]] };
+  if (current && current.diagnosis) return { step: 4, title: current.status === "inconclusive" ? "The agent isn’t sure this time" : "Case closed: here’s what the agent found",
+    text: "Read the answer below. Click any clue to see what the agent saw.",
+    acts: [["main", truth ? "Hide the real answer" : "Was the agent right?", showTruth], ["second", "Repair and try another", () => act("/api/repair")]] };
+  if (alert) return { step: 3, title: say(`Alert! Something looks wrong with ${stage ? stage.easy.toLowerCase() : "the numbers"}`, alert.message),
+    text: say(`${alert.message}. The alert doesn’t say why, so let’s ask the agent.`, "The agent receives only this alert."),
+    acts: [["main", "Ask the agent to investigate", () => act("/api/investigate")]] };
+  if (lab.broken_since || lab.busy === "break") {
+    const gone = Math.max(0, Math.round((Date.parse(view.now) - Date.parse(lab.broken_since || view.now)) / 1000));
+    return { step: 2, spin: true, title: "Something is broken. Waiting for the alarm",
+      text: `The system notices by itself, usually in 2 to 8 minutes. Waiting for ${Math.floor(gone / 60)} min ${String(gone % 60).padStart(2, "0")} s.`, acts: [], tick: true };
+  }
+  return { step: 1, title: "Everything is running normally", text: "Break something on purpose, then watch the AI agent find out what went wrong. It’s a simulation, so nothing real can be harmed.",
+    acts: [["main", "Break something", chooseFault]] };
+}
+function drawGuide() {
+  if (serverDown || !view) {
+    if (serverDown) { $("title").textContent = "This page has lost its connection"; $("text").textContent = "Start it again in Terminal: make dashboard"; $("acts").replaceChildren(); guideKey = ""; }
+    return;
+  }
+  const g = guide();
+  if ($("text").textContent !== g.text) $("text").textContent = g.text;
+  const key = JSON.stringify([g.step, g.title, g.acts.map(a => a[1]), simple, sending, view.lab.error]);
+  if (key === guideKey) return;
+  guideKey = key;
+  $("steps").replaceChildren(...["Break something", "Wait for the alarm", "Ask the agent", "See the answer"].map((name, i) =>
+    el("li", i + 1 < g.step ? "past" : i + 1 === g.step ? "here" : "", null, el("i", null, i + 1 < g.step ? "✓" : String(i + 1)), el("span", null, name))));
+  $("steps").children[g.step - 1].setAttribute("aria-current", "step");
+  $("title").replaceChildren(...(g.spin ? [el("span", "spin")] : []), g.title);
+  $("error").textContent = view.lab.error;
+  $("acts").replaceChildren(...g.acts.map(([cls, label, click]) => { const b = button(cls, label, click); b.disabled = sending; return b; }));
+}
+function chooseFault() {
+  const cards = el("div", "cards");
+  const add = (cls, id, name, text) => {
+    const b = el("button", cls, null, el("b", null, name), el("span", null, text));
+    b.onclick = () => { $("dialog").close(); act("/api/break", { fault: id }); };
+    cards.append(b);
+  };
+  add("card any", "random", "Surprise me", "Even you won’t know what’s wrong until the agent finds it");
+  FAULTS.forEach(([id, name, text]) => add("card", id, name, simple ? text : `${text} (${id})`));
+  open("What should go wrong?", "Pick one. The agent isn’t told what you chose. It only sees the alarm.", cards);
+}
+async function showTruth() {
+  if (truth) { truth = null; drawGuide(); drawFound(); return; }
+  const body = await act("/api/answer");
+  if (body && !body.error) { truth = body; drawGuide(); drawFound(); $("truth").scrollIntoView({ behavior: "smooth", block: "center" }); }
+}
+
+/* ---- the journey ---- */
+const cards = STAGES.map(s => {
+  const track = el("span", "track", null, el("i")), name = el("b"), does = el("span", "does"), value = el("span", "value");
+  const chart = document.createElementNS(NS, "svg");
+  chart.setAttribute("aria-hidden", "true");
+  const card = el("button", "stage", null, track, name, does, value, chart);
+  card.onclick = () => explain(s);
+  $("stages").append(card);
+  return { s, track, name, does, value, chart, card };
+});
+function explain(s) {
+  const latest = points.length ? points.at(-1)[s.metric] : null;
+  const rows = points.filter((p, i) => i % 5 === 0).reverse().map(p => ({ "Time (UTC)": time(p.ts).slice(0, 5), [sentence(say(...s.unit))]: p[s.metric] == null ? "No data" : s.format(p[s.metric]) }));
+  open(say(s.easy, `${s.exact} (${s.metric})`), s.more, el("h3", null, latest == null ? "No data right now" : `Right now: ${s.format(latest)} ${say(...s.unit)}`), table(rows));
+}
+function drawJourney() {
+  const alert = view && view.alert, run = view && view.run && view.run.current && !timer ? view.run : null, d = run && run.diagnosis;
+  const origin = d && d.is_real_incident ? stageOf(d.affected_component) : null;
+  $("hint").textContent = origin ? "Red shows where the problem started." : "Click a stage to learn what it does.";
+  for (const c of cards) {
+    const s = c.s, values = points.map(p => p[s.metric]), latest = values.at(-1), alarmed = alert && alert.metric === s.metric;
+    c.name.textContent = say(s.easy, s.exact); c.does.textContent = s.does;
+    c.card.className = "stage" + (alarmed ? " alert" : "") + (origin === s ? " origin" : "");
+    c.track.replaceChildren(el("i"));
+    if (origin === s) c.track.append(el("span", "flag origin", "Problem started here"));
+    else if (alarmed) c.track.append(el("span", "flag alert", "Alarm raised here"));
+    c.value.replaceChildren(latest == null ? "No data" : s.format(latest), " ",
+      el("small", null, say(...s.unit) + (alarmed ? `, normally ${s.format(alert.baseline)}` : "")));
+    c.chart.replaceChildren();
+    if (points.length < 2) continue;
+    const W = c.chart.clientWidth || 280, H = 66;
+    c.chart.setAttribute("viewBox", `0 0 ${W} ${H}`);
+    const known = values.filter(v => v != null), max = s.metric === "on_time_rate" ? 1 : Math.max(...known, s.metric === "etl_error_count" ? 4 : 5) * 1.12;
+    const t0 = Date.parse(points[0].ts), t1 = Date.parse(points.at(-1).ts);
+    const x = i => i / (points.length - 1) * W, y = v => H - 2 - v / max * (H - 10);
+    if (alert) {
+      const at = (Date.parse(alert.ts) - t0) / (t1 - t0) * W;
+      if (at > 0 && at <= W) svg("line", { x1: at, x2: at, y1: 0, y2: H, stroke: "#d08a1d", "stroke-width": 2 }, c.chart);
+    }
+    let path = "", pen = false;
+    values.forEach((v, i) => { if (v == null) { pen = false; return; } path += `${pen ? "L" : "M"}${x(i).toFixed(1)} ${y(v).toFixed(1)}`; pen = true; });
+    if (known.length === values.length) svg("path", { d: `${path}L${W} ${H}L0 ${H}Z`, fill: "#1b5fa8", "fill-opacity": .09 }, c.chart);
+    svg("path", { d: path, fill: "none", stroke: "#1b5fa8", "stroke-width": 2.5, "stroke-linejoin": "round" }, c.chart);
+  }
+}
+addEventListener("resize", drawJourney);
+
+/* ---- clues ---- */
+function table(rows) {
+  if (!rows.length) return el("p", "empty", "Nothing was found.");
+  const names = [...new Set(rows.flatMap(r => Object.keys(r)))].filter(n => n !== "_notice");
+  const t = el("table"), head = el("tr");
+  names.forEach(n => head.append(el("th", null, sentence(n)))); t.append(head);
+  rows.forEach(r => {
+    const tr = el("tr", r.level || "");
+    if (r._notice) { const td = el("td", null, r._notice); td.colSpan = names.length || 1; tr.append(td); }
+    else names.forEach(n => { const v = r[n]; tr.append(el("td", "c-" + n, v == null ? "none" : typeof v === "object" ? JSON.stringify(v) : String(v))); });
+    t.append(tr);
+  });
+  return el("div", "scroll", null, t);
+}
+function tag(id, failed) { const b = button("ev" + (failed ? " failed" : ""), clue(id), () => showClue(id)); b.title = "See what the agent saw"; return b; }
+function showClue(id) {
+  const c = view.run.evidence[id];
+  if (!c) return;
+  const why = { get_metric: "The number over time. Look for a sudden change.",
+    read_logs: "A log is a diary the system writes. Coloured lines are warnings and errors.",
+    get_deploy_history: "Recent updates and setting changes. Problems often start right after one.",
+    run_sql: "The agent asked the database a question, and this is the reply." }[c.tool];
+  let rows = c.rows, order = "";
+  if (simple && (c.tool === "read_logs" || c.tool === "get_metric" || c.tool === "get_deploy_history")) {
+    rows = [...rows].reverse(); order = " Newest first.";
+    if (c.tool === "read_logs") rows = rows.map(r => r._notice ? r : { time: time(r.ts), level: r.level, message: r.message });
+    if (c.tool === "get_metric") { const s = STAGES.find(x => x.metric === (c.args || {}).name); rows = rows.map(r => r._notice ? r : { time: time(r.ts).slice(0, 5), value: r.value == null ? "No data" : s ? s.format(r.value) : r.value }); }
+    if (c.tool === "get_deploy_history") rows = rows.map(r => r._notice ? r : { time: String(r.ts).slice(0, 16).replace("T", " "), changed: SERVICE[r.service] || r.service, note: r.message, setting: r.config_change });
+  }
+  open(`${clue(id)}: ${describe(c.tool, c.args)}`, c.error ? "This lookup didn’t work, so the agent can’t use it as proof." : why + order,
+    !simple && el("pre", null, JSON.stringify(c.args, null, 1)), c.error ? el("pre", null, c.error) : table(rows),
+    c.count > c.rows.length && el("p", null, `Showing the last ${c.rows.length} of ${c.count} rows.`));
+}
+
+/* ---- what the agent did ---- */
+function stopReplay() { clearInterval(timer); timer = null; shown = null; }
+function replay() {
+  stopReplay(); shown = 0; seen = 0;
+  timer = setInterval(() => { shown++; if (shown >= view.run.steps.length) stopReplay(); drawRun(); }, 1600);
+  drawRun(); $("which").scrollIntoView({ behavior: "smooth" });
+}
+function drawRun() { drawRoute(); drawFound(); drawJourney(); }
+function drawRoute() {
+  const run = view.run, box = $("route"), tools = $("tools");
+  $("didTitle").textContent = say("What the agent did", "Investigation trace");
+  tools.replaceChildren();
+  if (!run) { $("did").textContent = ""; box.replaceChildren(el("p", "empty", "The agent’s steps will appear here, one by one.")); return; }
+  $("did").textContent = !run.diagnosis ? "It can look at everything, but it can’t change anything."
+    : `It looked at ${run.tool_calls} clues in ${Math.round(run.seconds)} seconds.` + (simple ? "" : ` Model: ${run.model}.`);
+  if (run.diagnosis) tools.append(timer ? button("chip", "Skip to the end", () => { stopReplay(); drawRun(); }) : button("chip", "Replay step by step", replay));
+  const steps = shown == null ? run.steps : run.steps.slice(0, shown), done = run.diagnosis && !timer;
+  const list = el("ol", "route" + (done ? " done" : ""));
+  let phase = "";
+  steps.forEach((s, i) => {
+    const name = say(PHASE[s.phase] || s.phase, s.phase);
+    if (name !== phase) list.append(el("li", "phase", phase = name));
+    const title = s.kind === "look" ? describe(s.tool, s.args) + (s.failed ? say(", but it didn’t work", ", failed") : "")
+      : s.kind === "returned" ? s.name === "error" ? "The AI service had a problem" : say("Was told to check again", "Returned by the verifier")
+      : s.name === "record_detection" ? s.real ? say("Decided this looks like a real problem", "record_detection: real incident") : say("Thought this might be harmless", "record_detection: not an incident")
+      : s.name === "record_hypotheses" ? say("Listed what could have caused it", "record_hypotheses") : say("Gave its answer", "submit_diagnosis");
+    const line = el("div", null, null, el("b", null, title), s.evidence_id && tag(s.evidence_id, s.failed));
+    const stop = el("li", `stop ${s.kind}${i >= seen ? " new" : ""}`, null, line);
+    const detail = s.kind === "look" ? simple ? "" : s.tool === "run_sql" ? (s.args || {}).query : `${time(s.args.start_ts)} to ${time(s.args.end_ts)}`
+      : s.kind === "returned" && simple && s.name !== "error" ? "The built-in checks weren’t satisfied yet, so it had to look again or correct its answer." : s.detail;
+    if (detail) stop.append(el("p", "detail", detail));
+    if (s.hypotheses && s.hypotheses.length) {
+      const h = el("ul", "hyp");
+      s.hypotheses.forEach(x => h.append(el("li", x.status, null,
+        el("span", null, say({ supported: "Likely", refuted: "Ruled out" }[x.status] || "Maybe", sentence(x.status))), el("div", null, x.statement))));
+      stop.append(h);
+    }
+    list.append(stop);
+  });
+  seen = steps.length;
+  box.replaceChildren(list, ...(done ? [] : [el("p", null, null, el("span", "spin"), timer ? "Replaying" : "The agent is thinking")]));
+}
+
+/* ---- what it found ---- */
+function drawFound() {
+  const run = view.run, d = run && !timer && run.diagnosis, box = $("found");
+  $("foundTitle").textContent = say("What it found", "Diagnosis");
+  if (!d) { box.replaceChildren(el("p", "empty", run ? "The answer appears here when the agent has finished." : "The answer will appear here.")); return; }
+  const unsure = run.status === "inconclusive", kind = CLASS[unsure ? "unknown" : d.failure_class] || CLASS.unknown;
+  const stage = stageOf(d.affected_component), sure = Math.round(d.confidence * 100);
+  const verdict = el("span", "verdict" + (unsure ? " unsure" : d.is_real_incident ? "" : " harmless"),
+    unsure ? "Not sure" : d.is_real_incident ? say("Real problem", "Real incident") : "False alarm");
+  const fill = el("i"); fill.style.width = sure + "%";
+  const fact = (name, value, extra) => el("div", null, null, el("dt", null, name), el("dd", null, value), extra);
+  const chain = el("ol", "chain");
+  d.causal_chain.forEach(c => chain.append(el("li", null, c.claim, ...c.evidence_ids.map(e => tag(e)))));
+  const times = el("dl", "times");
+  d.timeline.forEach(t => times.append(el("dt", null, time(t.ts)), el("dd", null, t.event, tag(t.evidence_id))));
+  const missing = el("ul", "missing");
+  d.missing_evidence.forEach(m => missing.append(el("li", null, m)));
+  const parts = [verdict];
+  if (simple) parts.push(el("p", "simple", kind[1](placeOf(d.affected_component))), el("div", "own", null, el("b", null, "In the agent’s own words"), d.root_cause));
+  else parts.push(el("p", "simple", d.root_cause));
+  parts.push(el("dl", "facts", null,
+    fact(say("What kind of problem", "Failure class"), say(kind[0], d.failure_class)),
+    simple ? fact("Where it started", d.is_real_incident && stage ? stage.easy : d.is_real_incident ? d.affected_component : "Nowhere, all is well") : fact("Component / severity", `${d.affected_component} / ${d.severity}`),
+    fact(say("How sure it is", "Confidence"), sure + "%", el("div", "meter", null, fill))));
+  if (d.causal_chain.length) parts.push(el("h3", null, say("How it happened", "Causal chain")), chain);
+  if (d.timeline.length) parts.push(el("h3", null, "Timeline (UTC)"), times);
+  if (d.missing_evidence.length) parts.push(el("h3", null, say("What it still doesn’t know", "Missing evidence")), missing);
+  if (truth && run.current) {
+    const known = FAULTS.find(f => f[0] === truth.fault), box2 = el("div", "truth", null, el("h3", null, "What was really broken"),
+      el("p", null, known ? `${known[1]}. ${known[2]}${/[.?]$/.test(known[2]) ? "" : "."}` : words(truth.fault)), el("p", null, `Detail: ${truth.cause}`), el("p", null, "Compare this with the agent’s words above."));
+    box2.id = "truth"; parts.push(box2);
+  }
+  box.replaceChildren(...parts);
+}
+
+function drawState() {
+  const { alert, run, runs, lab } = view;
+  serverDown = false;
+  drawGuide(); drawJourney();
+  const key = JSON.stringify([alert && alert.alert_id, run && run.id, run && run.steps.length, run && !!run.diagnosis, runs.length, wanted, simple]);
+  if (key === drawn) return;
+  drawn = key;
+  const pick = $("pick"); pick.hidden = !runs.length;
+  pick.replaceChildren(new Option(alert ? "This alert" : "Latest", ""), ...runs.map(r => {
+    const s = STAGES.find(x => x.metric === r.metric);
+    return new Option(`${String(r.ts || "").slice(0, 16).replace("T", " ")}  ${s ? say(s.easy, s.metric) : ""}`, r.id);
+  }));
+  pick.value = wanted;
+  $("which").textContent = run && !run.current ? "An earlier investigation" : "The investigation";
+  drawRoute(); drawFound();
+}
+$("pick").onchange = e => { wanted = e.target.value; truth = null; stopReplay(); seen = 1e9; load(); };
+function setWords(easy) {
+  simple = easy;
+  try { localStorage.setItem("traceroute-words", easy ? "simple" : "technical"); } catch (e) {}
+  $("simple").setAttribute("aria-pressed", easy); $("technical").setAttribute("aria-pressed", !easy);
+  if (view) drawState();
+}
+$("simple").onclick = () => setWords(true);
+$("technical").onclick = () => setWords(false);
+$("help").onclick = () => {
+  const list = el("ul", "help");
+  [["1. Break something", "You choose a problem, or let the system pick one in secret."],
+   ["2. Wait for the alarm", "The system watches four numbers. When one looks wrong, it raises an alarm. The alarm never says why."],
+   ["3. Ask the agent", "The AI agent looks for clues, like a detective: the numbers, the system’s diaries, recent changes and the parcel records."],
+   ["4. See the answer", "It explains what went wrong, where and how sure it is. Every claim links to a clue you can open."],
+   ["Is it safe?", "Yes. The parcels are made up, and the agent can only look. It can’t change anything."]]
+    .forEach(([a, b]) => list.append(el("li", null, null, el("b", null, a), el("span", null, b))));
+  open("How it works", "TraceRoute is an AI detective for a parcel company’s computer system.", list);
+};
+
+async function load() {
+  try { view = await get("/api/state" + (wanted ? "?run=" + encodeURIComponent(wanted) : "")); }
+  catch (e) { serverDown = true; guideKey = ""; drawGuide(); return; }
+  drawState();
+}
+async function loadMetrics() {
+  try { points = await get("/api/metrics"); platformDown = false; if (view) drawJourney(); }
+  catch (e) { platformDown = !(e instanceof TypeError); }
+}
+const every = async (job, ms) => { await job(); setTimeout(every, ms, job, ms); };
+setWords(simple);
+every(load, 1000);
+every(loadMetrics, 5000);
+</script>
+</body>
+</html>

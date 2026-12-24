@@ -66,7 +66,9 @@ flowchart LR
 | `get_metric(name, start_ts, end_ts)` | `on_time_rate`, `scan_volume`, `ingestion_lag_seconds` or `etl_error_count` |
 | `get_deploy_history(start_ts, end_ts)` | Deploys and config changes |
 
-**The dashboard** shows the four live metrics, the alert, each step the agent takes and the final diagnosis. Click any evidence tag, such as `E3`, to see exactly what the agent saw. It connects as the same read-only user and has no buttons that change anything.
+**The dashboard** walks anyone through the whole story in four steps: break something, wait for the alarm, ask the agent, see the answer. Click a stage to learn what it does, open any clue to see exactly what the agent saw, or replay the investigation step by step. Switch between **Simple** and **Technical** wording at the top.
+
+Its buttons control the simulated platform and start the agent. The agent itself never gets these controls and stays read-only. The page answers only to this computer.
 
 Exact formats are in [`CONTRACT.md`](CONTRACT.md).
 
@@ -84,7 +86,11 @@ make up
 
 `make up` creates `.env`, installs the Python packages, starts the platform and checks it. It should end with `ALL GOOD`.
 
-Open `.env`, paste your key after `GEMINI_API_KEY=`, then run:
+Open `.env` and paste your key after `GEMINI_API_KEY=`.
+
+**The easy way:** run `make dashboard`, open <http://localhost:8050> and follow the four steps on the page.
+
+**In the terminal:**
 
 ```bash
 make demo
@@ -99,7 +105,7 @@ This breaks something at random, waits for the alert, and lets the agent investi
 | `make inject FAULT=<name>` | Break one thing |
 | `make reveal` | Show what was broken |
 | `make reset` | Return to a healthy platform |
-| `make dashboard` | Live view at <http://localhost:8050>. Keep it open in a second Terminal window |
+| `make dashboard` | The guided page at <http://localhost:8050>. Keep it open in a second Terminal window |
 | `make live` | Score the agent on all six faults |
 | `make check` | Platform health check |
 | `make down` | Stop everything |
@@ -118,15 +124,15 @@ docker compose up -d
 docker compose exec -T generator python platform/check.py --wait
 ```
 
-Then break something and investigate it, using the alert path that the second command prints:
+**The easy way:** run `.venv\Scripts\python -m dashboard.server`, open <http://localhost:8050> and follow the four steps on the page.
+
+**In the terminal:** break something and investigate it, using the alert path that the second command prints:
 
 ```powershell
 docker compose exec -T generator python platform/inject_fault.py random
 docker compose exec -T generator python platform/wait_alert.py
 .venv\Scripts\python -m agent.run --alert alerts/ALT-XXXXXXXX-XXXXXX.json
 ```
-
-For the live view, run `.venv\Scripts\python -m dashboard.server` in a second window and open <http://localhost:8050>.
 
 To return to a healthy platform:
 
@@ -237,7 +243,7 @@ traceroute/
 ├── tools/         Read-only tools, SQL guard, masking, tests
 ├── agent/         Agent loop, verifier, AI clients, tests
 ├── prompts/       The two prompts
-├── dashboard/     Live view, read-only
+├── dashboard/     Guided page
 ├── eval/          Scoring, results and a sample run
 ├── alerts/        Alerts raised by the platform (not committed)
 ├── logs/          Platform logs (not committed)
