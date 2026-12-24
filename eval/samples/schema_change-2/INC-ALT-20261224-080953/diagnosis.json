@@ -1,0 +1,60 @@
+{
+  "incident_id": "INC-ALT-20261224-080953",
+  "is_real_incident": true,
+  "failure_class": "upstream_source",
+  "severity": "high",
+  "affected_component": "generator",
+  "incident_start_ts": "2026-12-24T08:03:43Z",
+  "root_cause": "The generator service was updated to payload format v3, causing delivery scan events to be emitted with uppercase 'DELIVERED' instead of lowercase 'delivered', which the ETL service failed to process.",
+  "causal_chain": [
+    {
+      "claim": "A generator deployment at 2026-12-24T08:03:43Z changed payload format to v3, which started emitting scan events with uppercase event_type 'DELIVERED' instead of lowercase 'delivered'.",
+      "evidence_ids": [
+        "E9",
+        "E10",
+        "E11"
+      ]
+    },
+    {
+      "claim": "The ETL service encountered these uppercase 'DELIVERED' events and logged warnings skipping them because it expected lowercase 'delivered'.",
+      "evidence_ids": [
+        "E8"
+      ]
+    },
+    {
+      "claim": "Consequently, delivery scans were not processed into shipments table, causing shipments to remain uncredited as delivered and dropping the on-time delivery rate.",
+      "evidence_ids": [
+        "E1",
+        "E5",
+        "E8"
+      ]
+    }
+  ],
+  "confidence": 0.9,
+  "evidence_ids": [
+    "E1",
+    "E5",
+    "E8",
+    "E9",
+    "E10",
+    "E11"
+  ],
+  "missing_evidence": [],
+  "timeline": [
+    {
+      "ts": "2026-12-24T08:03:43Z",
+      "event": "Generator deployment to payload format v3 occurred, changing scan event type format to uppercase 'DELIVERED'.",
+      "evidence_id": "E9"
+    },
+    {
+      "ts": "2026-12-24T08:04:03Z",
+      "event": "ETL service began logging warnings about skipped scans with unknown event_type 'DELIVERED'.",
+      "evidence_id": "E8"
+    },
+    {
+      "ts": "2026-12-24T08:09:53Z",
+      "event": "Alert fired for low on_time_rate as deliveries failed to register.",
+      "evidence_id": "E1"
+    }
+  ]
+}

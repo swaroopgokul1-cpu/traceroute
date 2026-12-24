@@ -1,0 +1,54 @@
+{
+  "incident_id": "INC-ALT-20261224-082822",
+  "is_real_incident": true,
+  "failure_class": "config_change",
+  "severity": "medium",
+  "affected_component": "ingestion",
+  "incident_start_ts": "2026-12-24T08:26:25Z",
+  "root_cause": "A configuration change increased label read retry attempts from 3 to 500, causing the ingestion service to block and queue scans for an extended period when encountering an unreadable label.",
+  "causal_chain": [
+    {
+      "claim": "A config change was deployed at 2026-12-24T08:25:57Z increasing label retry attempts from 3 to 500.",
+      "evidence_ids": [
+        "E7"
+      ]
+    },
+    {
+      "claim": "When an unreadable label was encountered at 2026-12-24T08:26:25Z, the ingestion service retried 500 times with a 10-second backoff.",
+      "evidence_ids": [
+        "E4"
+      ]
+    },
+    {
+      "claim": "This caused incoming scans to queue up behind the retrying scan, resulting in an ingestion lag spike of over 100 seconds.",
+      "evidence_ids": [
+        "E3",
+        "E4"
+      ]
+    }
+  ],
+  "confidence": 0.9,
+  "evidence_ids": [
+    "E3",
+    "E4",
+    "E7"
+  ],
+  "missing_evidence": [],
+  "timeline": [
+    {
+      "ts": "2026-12-24T08:25:57Z",
+      "event": "Config change deployed increasing label read retry attempts from 3 to 500",
+      "evidence_id": "E7"
+    },
+    {
+      "ts": "2026-12-24T08:26:25Z",
+      "event": "Ingestion service encounters unreadable scan label and begins long retry sequence with queue backup",
+      "evidence_id": "E4"
+    },
+    {
+      "ts": "2026-12-24T08:28:22Z",
+      "event": "Alert triggered for high ingestion lag (103 seconds)",
+      "evidence_id": "E3"
+    }
+  ]
+}

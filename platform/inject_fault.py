@@ -109,7 +109,7 @@ def main():
                         "cause": cause, "start_ts": changes["from"]})
     write_json(EFFECTS, changes)
     shown = "A secret fault" if choice == "random" else name
-    print(f"{shown} is now active. Expect an alert in about 2 to 6 minutes.")
+    print(f"{shown} is now active. Expect an alert in about 2 to 8 minutes.")
     return 0
 
 

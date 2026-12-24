@@ -1,6 +1,6 @@
 """Score the agent on real faults in the running platform.
 
-    python -m eval.live                       all six faults, about 6 minutes each
+    python -m eval.live                       all six faults, about 6 to 8 minutes each
     python -m eval.live stuck_ingestion       only the faults you name
     python -m eval.live random                a secret one, revealed after the diagnosis
 

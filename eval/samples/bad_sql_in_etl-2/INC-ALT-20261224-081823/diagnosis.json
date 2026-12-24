@@ -1,0 +1,63 @@
+{
+  "incident_id": "INC-ALT-20261224-081823",
+  "is_real_incident": true,
+  "failure_class": "code_regression",
+  "severity": "medium",
+  "affected_component": "etl",
+  "incident_start_ts": "2026-12-24T08:17:03Z",
+  "root_cause": "A code regression introduced in commit f4ca9e2 for the ETL service attempted to query a non-existent column 'scan_ts', causing ETL runs to fail.",
+  "causal_chain": [
+    {
+      "claim": "A code deploy (f4ca9e2) was released at 2026-12-24T08:16:43Z referencing a non-existent column 'e.scan_ts' in the update query.",
+      "evidence_ids": [
+        "E9"
+      ]
+    },
+    {
+      "claim": "Subsequent ETL runs (starting at 2026-12-24T08:17:03Z) failed with the error 'column e.scan_ts does not exist'.",
+      "evidence_ids": [
+        "E5",
+        "E7"
+      ]
+    },
+    {
+      "claim": "Table schema verification confirms 'scan_ts' does not exist in scan_events.",
+      "evidence_ids": [
+        "E13"
+      ]
+    },
+    {
+      "claim": "This caused 3 ETL run failures in 5 minutes, triggering the alert.",
+      "evidence_ids": [
+        "E1",
+        "E5"
+      ]
+    }
+  ],
+  "confidence": 0.95,
+  "evidence_ids": [
+    "E1",
+    "E5",
+    "E7",
+    "E9",
+    "E13"
+  ],
+  "missing_evidence": [],
+  "timeline": [
+    {
+      "ts": "2026-12-24T08:16:43Z",
+      "event": "Code commit f4ca9e2 deployed for ETL service referencing scan_ts",
+      "evidence_id": "E9"
+    },
+    {
+      "ts": "2026-12-24T08:17:03Z",
+      "event": "First failed ETL run (Run 8643) due to missing column error",
+      "evidence_id": "E5"
+    },
+    {
+      "ts": "2026-12-24T08:18:23Z",
+      "event": "Alert ALT-20261224-081823 triggered after 3 failed ETL runs",
+      "evidence_id": "E1"
+    }
+  ]
+}

@@ -1,0 +1,51 @@
+{
+  "incident_id": "INC-ALT-20261224-081517",
+  "is_real_incident": false,
+  "failure_class": "false_alarm",
+  "severity": "none",
+  "affected_component": "generator",
+  "incident_start_ts": "2026-12-24T08:11:07Z",
+  "root_cause": "A planned and approved inventory count configuration change deliberately paused arrival and departure scans at all hubs until 08:31:07Z, which explains the drop in scan volume.",
+  "causal_chain": [
+    {
+      "claim": "A planned and approved inventory count config change/deployment occurred at 2026-12-24T08:11:07Z, pausing arrival and departure scans at all hubs until 08:31:07Z.",
+      "evidence_ids": [
+        "E6",
+        "E9"
+      ]
+    },
+    {
+      "claim": "This planned activity explicitly caused the scan volume drop observed at 08:10-08:15 UTC without causing data loss or platform harm.",
+      "evidence_ids": [
+        "E1",
+        "E5",
+        "E6"
+      ]
+    }
+  ],
+  "confidence": 0.95,
+  "evidence_ids": [
+    "E1",
+    "E5",
+    "E6",
+    "E9"
+  ],
+  "missing_evidence": [],
+  "timeline": [
+    {
+      "ts": "2026-12-24T08:11:07Z",
+      "event": "Deploy/config change for planned inventory count executed",
+      "evidence_id": "E9"
+    },
+    {
+      "ts": "2026-12-24T08:11:11Z",
+      "event": "Generator logs confirm planned inventory count started and scans paused",
+      "evidence_id": "E6"
+    },
+    {
+      "ts": "2026-12-24T08:15:17Z",
+      "event": "Alert fired for low scan volume",
+      "evidence_id": "E1"
+    }
+  ]
+}

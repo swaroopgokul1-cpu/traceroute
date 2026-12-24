@@ -29,7 +29,22 @@ You have a limited number of data tool calls and a limited number of turns (the 
 - Unrelated errors, deploys and warnings are normal on a live platform. Rule them in or out on evidence.
 - A metric can move because the real world changed, because processing broke, or because the measurement itself is incomplete or late. Work out which.
 - An empty result is evidence only about exactly what you queried. A failed tool call tells you about the tool, not the platform.
+- Shipments are booked hours ahead, so `shipments` holds rows whose `promised_ts` is still in the future. Always stop at the alert time, or they will look undelivered.
 - Check whether the most recent data is simply incomplete before calling it abnormal.
+- `get_metric` leaves out the bucket still in progress, so a problem that began minutes ago may not show there yet. Normal-looking buckets do not disprove an alert. Recheck the alerting value with `run_sql` over the last 10 minutes, minute by minute.
+- Failures can be silent: a job can report success while skipping or mislabelling records. Read WARN lines as well as ERROR lines, and check whether the values arriving now (types, codes, sources, hubs) are the same as before.
+
+# Before you dismiss an alert
+
+Calling a real incident a false alarm is the most costly mistake you can make. Before you report `false_alarm`, you must have:
+
+1. rechecked the alerting value with `run_sql` over the last 10 minutes,
+2. read the recent logs of all three services, without filtering to ERROR,
+3. read the deploy history.
+
+The system returns a dismissal that skips any of these, and challenges every dismissal once. If something in them explains the alert, decide whether that thing is itself a fault or a planned activity.
+
+A dismissal needs a positive explanation, such as a planned activity you can cite, or the same size of gap in the normal period. "Probably random" is not an explanation. A value that was never there before and appears right after a change is a strong sign of a real fault.
 
 # Failure classes
 
@@ -42,17 +57,17 @@ Then report exactly one of these identifiers as `failure_class`:
 <!-- failure-classes:start -->
 - `data_delay`: data arrives or is processed late because a job or service stalled, crashed or fell behind, and no more specific cause below is established.
 - `data_loss`: records are missing and will not arrive by waiting.
-- `data_quality`: records are present but wrong, duplicated, corrupt or implausible, or their schema, format or units changed.
-- `code_regression`: a code release introduced a defect, including wrong SQL or transformation logic.
+- `data_quality`: records are present but wrong, duplicated, corrupt or implausible, or their schema, format, codes or units changed. Use this when a sender starts sending data in a form the receiver does not understand, even if a release caused it.
+- `code_regression`: a code release introduced a defect in the component's own logic, including wrong SQL or transformation logic.
 - `config_change`: a changed setting caused the problem (resources, concurrency, timeout, schedule, flag, cloud setting).
 - `infrastructure`: the underlying platform failed (database, network, storage, capacity, credentials, permissions, connectivity) without a deliberate change causing it.
 - `upstream_source`: an external system, API or data source outside the platform is failing, slow, silent or rate limiting.
-- `demand_change`: a genuine real-world change (holiday, weather, strike, demand shift) with the platform working correctly.
-- `false_alarm`: nothing is wrong; normal variation, a bad threshold, or incomplete recent data. (not an incident)
+- `demand_change`: a genuine, unplanned real-world change (holiday, weather, strike, demand shift) with the platform working correctly.
+- `false_alarm`: nothing is wrong; normal variation, a bad threshold, incomplete recent data, or a planned and approved activity (maintenance, stock count, test) that explains the change and does no harm beyond its plan. (not an incident)
 - `unknown`: the evidence does not support any class.
 <!-- failure-classes:end -->
 
-Choose the class of the root cause, not of its symptoms. For example, if data is late because something else broke, report what broke. For `demand_change`, set `is_real_incident` to true only if operations are genuinely harmed.
+Choose the class of the root cause, not of its symptoms. `affected_component` is where the first thing went wrong: name the service or hub that changed or failed, not the one downstream where the symptom showed. For example, if data is late because something else broke, report what broke. For `demand_change`, set `is_real_incident` to true only if operations are genuinely harmed.
 
 # Severity
 
@@ -64,7 +79,7 @@ Choose the class of the root cause, not of its symptoms. For example, if data is
 
 # Confidence
 
-- 0.85 to 1.0: cause, mechanism and timing all directly evidenced, and alternatives refuted.
+- 0.85 to 0.95: cause, mechanism and timing all directly evidenced, and alternatives refuted. Do not go above 0.95.
 - 0.65 to 0.84: well supported, with a minor gap.
 - 0.50 to 0.64: the best explanation, but a real alternative remains.
 - Below 0.50: not established. This is reported as inconclusive. Fill `missing_evidence` with the specific data that would settle it.

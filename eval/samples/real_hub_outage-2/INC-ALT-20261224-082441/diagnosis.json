@@ -1,0 +1,45 @@
+{
+  "incident_id": "INC-ALT-20261224-082441",
+  "is_real_incident": true,
+  "failure_class": "infrastructure",
+  "severity": "medium",
+  "affected_component": "hub DEL-03",
+  "incident_start_ts": "2026-12-24T08:19:50Z",
+  "root_cause": "Power loss and scanner gateway connectivity failure at hub DEL-03.",
+  "causal_chain": [
+    {
+      "claim": "Power loss occurred at hub DEL-03 leading to scanner gateway timeout.",
+      "evidence_ids": [
+        "E6"
+      ]
+    },
+    {
+      "claim": "Generator stopped sending scans from hub DEL-03, reducing aggregate scan volume.",
+      "evidence_ids": [
+        "E1",
+        "E5",
+        "E6"
+      ]
+    }
+  ],
+  "confidence": 0.9,
+  "evidence_ids": [
+    "E1",
+    "E5",
+    "E6",
+    "E10"
+  ],
+  "missing_evidence": [],
+  "timeline": [
+    {
+      "ts": "2026-12-24T08:19:50Z",
+      "event": "Hub DEL-03 lost mains power and lost connection to scanner gateway",
+      "evidence_id": "E6"
+    },
+    {
+      "ts": "2026-12-24T08:24:41Z",
+      "event": "Scan volume metric dropped below baseline, triggering alert",
+      "evidence_id": "E1"
+    }
+  ]
+}

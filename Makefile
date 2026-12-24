@@ -4,10 +4,17 @@ PY := $(shell test -x .venv/bin/python && echo .venv/bin/python || echo python3)
 WORKERS := generator ingestion etl alert
 RUN := docker compose exec -T generator python
 
-.PHONY: up down reset inject reveal check demo eval live logs clean
+.PHONY: setup up down reset inject reveal check demo eval live logs clean
 
-up:
+# Makes .env and the Python environment if they are missing.
+setup:
 	@test -f .env || cp .env.example .env
+	@test -x .venv/bin/python || for v in 3.11 3.12 3.13; do \
+	  if command -v python$$v >/dev/null; then python$$v -m venv .venv; break; fi; done
+	@test -x .venv/bin/python || { echo "Install Python 3.11 first: https://www.python.org/downloads/"; exit 1; }
+	@.venv/bin/python -m pip install -q --disable-pip-version-check -r requirements.txt
+
+up: setup
 	docker compose build generator
 	docker compose up -d
 	@$(RUN) platform/check.py --wait
@@ -38,7 +45,7 @@ demo:
 eval:
 	$(PY) -m eval.run
 
-# Tests the agent on real faults, about 6 minutes each: make live, or make live FAULTS="schema_change"
+# Tests the agent on real faults, about 6 to 8 minutes each: make live, or make live FAULTS="schema_change"
 live:
 	$(PY) -m eval.live $(FAULTS)
 

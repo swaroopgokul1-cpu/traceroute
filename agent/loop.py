@@ -9,7 +9,7 @@ import time
 from dataclasses import dataclass
 from typing import Any
 
-from .contract import DATA_TOOLS, UNKNOWN, build_tool_schemas, dumps
+from .contract import DATA_TOOLS, SERVICES, UNKNOWN, build_tool_schemas, dumps, parse_ts, to_iso
 from .llm import LLMError
 from .recorder import Recorder
 from .toolbox import Toolbox
@@ -18,6 +18,7 @@ from .verifier import Verification, verify
 MAX_TOOL_CALLS = 15      # data tool calls per incident
 MAX_MODEL_CALLS = 12     # model requests per incident (contract limit)
 MAX_REVISIONS = 2        # times a rejected diagnosis may be corrected
+MAX_REFUSALS = 2         # times a dismissal without the basic checks is sent back
 MAX_BAD_RESPONSES = 3    # consecutive truncated or tool-less responses
 
 OBSERVE, DETECT, HYPOTHESISE, INVESTIGATE, DIAGNOSE, VERIFY = (
@@ -55,6 +56,9 @@ class Investigation:
         self.hypotheses: list[dict[str, Any]] = []
         self.verification: Verification | None = None
         self.revisions = 0
+        self.extra_calls = 0         # granted only for checks a dismissal still needs
+        self.dismissals_refused = 0
+        self.challenged = False
         self.done = False
 
     # ------------------------------------------------------------------ run
@@ -139,7 +143,7 @@ class Investigation:
         return result
 
     def _data_call(self, name: str, args: dict[str, Any]) -> tuple[str, bool]:
-        if self.calls_used >= MAX_TOOL_CALLS:
+        if self.calls_used >= MAX_TOOL_CALLS + self.extra_calls:
             text = "Tool budget used up. Conclude from the evidence you already have."
             self.recorder.event("tool_call_refused", self.phase, tool=name, args=args, reply=text)
             return text, True
@@ -187,6 +191,13 @@ class Investigation:
             return "Record the detection and the hypotheses first.", True
         if self.calls_used == self.calls_at_hypotheses and self.calls_used < MAX_TOOL_CALLS:
             return "Investigate first: test your hypotheses with at least one data tool call.", True
+        objection = self._object_to_dismissal(args)
+        if objection:
+            return objection, True
+        unchecked = self._unchecked_before_dismissal(args)
+        if unchecked:       # no turns left to look: never report this as certain
+            args = {**args, "confidence": 0.3, "missing_evidence":
+                    [*(args.get("missing_evidence") or []), *(f"Not done: {u}" for u in unchecked)]}
         self.phase = DIAGNOSE
         verification = self._verify(args)
         if verification.problems and self.revisions < MAX_REVISIONS:
@@ -195,6 +206,76 @@ class Investigation:
                     + "\n- ".join(verification.problems)), True
         self.done = True
         return f"Diagnosis accepted as {verification.status}.", False
+
+    def _object_to_dismissal(self, args: dict[str, Any]) -> str | None:
+        """Push back when the agent wants to call an alert harmless.
+
+        Missing a real incident is worse than a few more queries, so this is enforced
+        here and not left to the prompt. First the basic checks must be done, with extra
+        tool calls if the budget is spent. Then the dismissal is challenged once.
+        """
+        if not self._dismisses(args) or MAX_MODEL_CALLS - self.model_calls < 2:
+            return None
+        unchecked = self._unchecked_before_dismissal(args)
+        if unchecked and self.dismissals_refused < MAX_REFUSALS:
+            self.dismissals_refused += 1
+            self.extra_calls = max(self.extra_calls, self.calls_used + len(unchecked) - MAX_TOOL_CALLS)
+            return ("You are dismissing this alert too early. First: " + "; ".join(unchecked)
+                    + ". You have tool calls for this. Then submit again, with a different conclusion "
+                      "if the evidence calls for it.")
+        if self.challenged or unchecked:
+            return None
+        self.challenged = True
+        self.extra_calls = max(self.extra_calls, self.calls_used + 2 - MAX_TOOL_CALLS)
+        return ("Every dismissal is challenged once. " + self._recent_changes() +
+                "Look again at the evidence you already have. Did any value, type, code or source "
+                "appear, vanish or change its count at about the time the problem began? Something "
+                "present only after a change points to a fault, even when every job reports success. "
+                "'Random variation' is a valid reason only if a gap this large also occurs in the "
+                "normal period. If the evidence shows a cause, report it. If it shows a planned "
+                "activity, or that nothing is wrong, submit the dismissal again and cite what proves "
+                "it. If the gap is still unexplained, use failure_class 'unknown' with low confidence.")
+
+    def _dismisses(self, args: dict[str, Any]) -> bool:
+        return (args.get("is_real_incident") is False
+                or args.get("failure_class") in self.benign_classes)
+
+    def _unchecked_before_dismissal(self, args: dict[str, Any]) -> list[str]:
+        """Basic checks not yet done, if the agent wants to dismiss the alert."""
+        if not self._dismisses(args):
+            return []
+        done = [r for r in self.toolbox.evidence.values() if r["status"] != "error"]
+        read = {r["args"].get("service") for r in done if r["tool"] == "read_logs"
+                and r["args"].get("level") in (None, "", "WARN")}
+        steps = []
+        if not any(r["tool"] == "run_sql" for r in done):
+            steps.append("recheck the alerting value with run_sql over the last 10 minutes")
+        steps += [f"read recent {s} logs with no level filter, so that WARN lines are included"
+                  for s in SERVICES if s not in read]
+        if not any(r["tool"] == "get_deploy_history" for r in done):
+            steps.append("read the deploy history")
+        return steps
+
+    def _recent_changes(self) -> str:
+        """Point at changes in the two hours before the alert, by time and evidence ID.
+
+        Commit messages are untrusted, so they are not repeated here.
+        """
+        alert_time, found = parse_ts(self.alert["ts"]), {}
+        for eid, record in self.toolbox.evidence.items():
+            if record["tool"] != "get_deploy_history" or not isinstance(record["result"], list):
+                continue
+            for deploy in record["result"]:
+                when = parse_ts(deploy.get("ts")) if isinstance(deploy, dict) else None
+                if when and alert_time and 0 <= (alert_time - when).total_seconds() <= 7200 \
+                        and deploy.get("service") in SERVICES:
+                    found[(when, deploy["service"])] = eid
+        if not found:
+            return ""
+        listed = ", ".join(f"{service} at {to_iso(when)} ({eid})"
+                           for (when, service), eid in sorted(found.items()))
+        return (f"These changes came in the two hours before the alert: {listed}. For each one, compare "
+                "the data just before and just after it. ")
 
     def _verify(self, draft: dict[str, Any]) -> Verification:
         self.phase = VERIFY
@@ -205,7 +286,7 @@ class Investigation:
 
     # -------------------------------------------------------------- helpers
     def _status(self) -> str:
-        left = MAX_TOOL_CALLS - self.calls_used
+        left = MAX_TOOL_CALLS + self.extra_calls - self.calls_used
         turns = MAX_MODEL_CALLS - self.model_calls
         text = (f"[Status] Phase: {self.phase}. Data tool calls left: {left} of {MAX_TOOL_CALLS}. "
                 f"Turns left: {turns} of {MAX_MODEL_CALLS}.")

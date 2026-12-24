@@ -1,0 +1,27 @@
+{
+  "incident_id": "INC-ALT-20261224-082441",
+  "model": "gemini-3.5-flash-lite",
+  "model_version": "gemini-3.5-flash-lite",
+  "effort": "model default",
+  "prompt_version": "6622ce94432b",
+  "sdk_version": "google-genai 3.12.0",
+  "tools_module": "tools",
+  "input_tokens": 71811,
+  "input_tokens_detail": {
+    "uncached": 40563,
+    "cache_write": 0,
+    "cache_read": 31248
+  },
+  "output_tokens": 1292,
+  "llm_calls": 4,
+  "tool_calls": 10,
+  "tool_calls_by_name": {
+    "get_deploy_history": 1,
+    "get_metric": 4,
+    "read_logs": 3,
+    "run_sql": 2
+  },
+  "time_taken_seconds": 17.97,
+  "finished_because": "diagnosis submitted and verified",
+  "verification_status": "supported"
+}

@@ -10,9 +10,9 @@ from common import (ALERTS, LOGS, connect, iso, run_forever, timedelta, utcnow, 
                     write_json)
 
 CHECK_EVERY = 15
-# Checks in a row before an alert. Volume waits about 2 minutes longer, so that
-# a short gap is not reported and the drop is clear in the data.
-CONFIRM = {"scan_volume": 10}
+# Checks in a row before an alert. These two wait about 2 minutes longer,
+# so that a short blip is not reported and the drop is clear in the data.
+CONFIRM = {"scan_volume": 10, "on_time_rate": 8}
 CLEAR_AFTER = 20        # healthy checks in a row before a new alert is allowed (5 minutes)
 
 
