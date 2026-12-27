@@ -17,6 +17,7 @@ if str(ROOT) not in sys.path:
 
 from approval.package import dicts, listed, percent  # noqa: E402
 from dashboard import data  # noqa: E402
+from dashboard.decision import show_decision_panel, show_message  # noqa: E402
 
 STATUS = {      # status: (text, colour, icon)
     "pending": ("Waiting for a decision", "orange", ":material/hourglass_top:"),
@@ -110,6 +111,9 @@ def incident_page(item: dict[str, Any]) -> None:
     st.header(safe(item["incident_id"]))
     show_status(item.get("status"))
     st.caption(f"Version {item.get('version')}, created {when(item.get('created_ts'))}")
+
+    with st.sidebar:
+        show_decision_panel(item)
 
     show_alert(data.mask(trace.get("alert")) or {})
     show_diagnosis(diagnosis)
@@ -303,6 +307,7 @@ def main() -> None:
     st.title("TraceRoute")
     st.info("**Advisor only: no changes are ever applied.** The agent suggests. A human decides.",
             icon=":material/shield_person:")
+    show_message()
     items = data.packages()
     wanted = st.query_params.get("incident")
     chosen = next((p for p in items if p["incident_id"] == wanted), None)
