@@ -91,7 +91,7 @@ def main(argv: list[str] | None = None) -> int:
     rerun_prompt = build_rerun_prompt(prompts["rerun.md"], comment, previous) if comment else ""
     rerun = {"previous_version": previous.get("version") if previous else None,
              "reviewer_comment": comment} if comment else None
-    recorder = Recorder(args.out / incident_id, incident_id, alert, llm.model, llm.effort,
+    recorder = Recorder(args.out / incident_id, incident_id, alert, llm.provider, llm.model, llm.effort,
                         llm.sdk_version, toolbox.module_name, prompts, rerun)
     if comment:
         print(f"A reviewer sent this back: {comment}")

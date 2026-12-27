@@ -260,6 +260,8 @@ class Investigation:
             self.response_to_reviewer = str(args.get("response_to_reviewer") or "").strip()
             if not self.response_to_reviewer:
                 problems.append("response_to_reviewer is empty. Answer the reviewer's comment.")
+            else:
+                problems += self._check_response()
         self.plan_check = {"status": "rejected" if problems else "passed",
                            "problems": problems, "corrected": corrected}
         self.recorder.event("recommendation_check", RECOMMEND, **self.plan_check)
@@ -391,6 +393,15 @@ class Investigation:
                            for (when, service), eid in sorted(found.items()))
         return (f"These changes came in the two hours before the alert: {listed}. For each one, compare "
                 "the data just before and just after it. ")
+
+    def _check_response(self) -> list[str]:
+        """The answer to the reviewer must point at results from this run."""
+        groups = re.findall(r"\[(E\d+(?:\s*,\s*E\d+)*)\]", self.response_to_reviewer)
+        cited = list(dict.fromkeys(re.findall(r"E\d+", " ".join(groups))))
+        if not cited:
+            return ["response_to_reviewer cites no evidence. Add the IDs in square brackets, such as [E4]."]
+        return [f"response_to_reviewer cites {e}, which does not exist or came from a failed tool call."
+                for e in cited if self.toolbox.evidence.get(e, {}).get("status") in (None, "error")]
 
     def _verify(self, draft: dict[str, Any]) -> Verification:
         self.phase = VERIFY

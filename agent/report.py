@@ -110,8 +110,10 @@ def build_report(alert: dict[str, Any], outcome: Outcome, evidence: dict[str, di
         out += ["No evidence is cited.", ""]
 
     out += ["## Run details", "",
-            f"- Model: {_inline(usage['model_version'] or usage['model'])}, prompt version {usage['prompt_version']}",
-            f"- Tools: {usage['tools_module']}, {usage['tool_calls']} data tool calls",
+            f"- Model: {_inline(usage['model_version'] or usage['model'])} ({usage['provider']})",
+            f"- Settings: temperature {usage['temperature']}, seed {usage['seed']}, thinking level {_inline(usage['effort'])}",
+            f"- Prompts: version {usage['prompt_version']}",
+            f"- Tools: {usage['tools_module']}, {usage['tool_calls']} data tool calls, {usage['llm_calls']} AI calls",
             f"- Tokens: {usage['input_tokens']} in, {usage['output_tokens']} out",
             f"- Time: {usage['time_taken_seconds']} s",
             f"- Ended because: {_inline(outcome.stop_reason)}", ""]

@@ -12,7 +12,7 @@ from .test_agent import DETECT, GOOD, HYPOTHESES, INVESTIGATE, OBSERVE, PLAN, ru
 from .test_handover import RUN, go, project  # noqa: F401  (project is a fixture)
 
 COMMENT = "Was it really the workers? Check the database too."
-ANSWER = "I checked the database health. It was normal, so the conclusion stays."
+ANSWER = "I checked the database health [E6]. It was normal, so the conclusion stays."
 START = [OBSERVE, [DETECT, HYPOTHESES], INVESTIGATE]
 
 
@@ -59,9 +59,18 @@ def test_fake_tools_stay_on_after_a_practice_run(project):  # noqa: F811
 def test_the_reviewer_must_get_an_answer(project):  # noqa: F811
     go(project)
     silent = plan(response_to_reviewer=" ")
-    _, files, package, api = send_back(project, [*START, [submit()], silent, plan()])
-    assert "response_to_reviewer is empty" in json.dumps(api.requests[-1])
+    vague = plan(response_to_reviewer="I checked the database logs.")
+    _, files, package, api = send_back(project, [*START, [submit()], silent, vague, plan()])
+    assert "response_to_reviewer is empty" in json.dumps(api.requests[-2])
+    assert "cites no evidence" in json.dumps(api.requests[-1])
     assert ANSWER in package["recommendation"]["summary"]
+
+
+def test_an_answer_cannot_cite_invented_evidence(project):  # noqa: F811
+    go(project)
+    invented = plan(response_to_reviewer="I checked the database [E6, E77].")
+    _, _, _, api = send_back(project, [*START, [submit()], invented, plan()])
+    assert "response_to_reviewer cites E77" in json.dumps(api.requests[-1])
 
 
 def test_a_failed_rerun_keeps_version_1(project):  # noqa: F811
