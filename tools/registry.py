@@ -6,6 +6,7 @@ from tools.config import SERVICES
 from tools.deploys_tool import get_deploy_history
 from tools.errors import PlatformUnavailable, ToolError
 from tools.evidence import EvidenceStore
+from tools.health_tool import HEALTH_SERVICES, get_service_health
 from tools.logs_tool import read_logs
 from tools.metrics_tool import METRICS, get_metric
 from tools.platform_files_tool import get_dependency_map, read_config, search_past_incidents
@@ -19,6 +20,7 @@ FUNCTIONS = {
     "search_past_incidents": search_past_incidents,
     "read_config": read_config,
     "get_dependency_map": get_dependency_map,
+    "get_service_health": get_service_health,
 }
 
 _START = {"type": "string", "description": "Start of the range, UTC ISO 8601, e.g. 2026-12-23T04:00:00Z"}
@@ -77,6 +79,19 @@ SCHEMAS = [
           "service, or to see what else a problem could affect.",
           {"service": {"type": "string", "description": "Optional. One service, e.g. etl. Leave out for all."}},
           []),
+    _tool("get_service_health",
+          "Get {error_rate, last_success_ts, latency_ms} for one service in a time range. "
+          "Compare it with an earlier healthy range before calling a value abnormal. "
+          "error_rate, 0 to 1: etl = failed runs; ingestion = quarantined scans (about 0.01 is "
+          "normal) and logged errors; carrier_api = refused requests; generator = share of log "
+          "lines that are errors. "
+          "last_success_ts: the last success up to end_ts, which can be before start_ts. "
+          "latency_ms: etl = average run time; ingestion = 95th percentile delay; carrier_api = "
+          "average answer time. "
+          "null means there was nothing to measure. It does NOT mean healthy: a stopped service "
+          "also gives null. db only has last_success_ts, the last time anything was saved.",
+          {"service": {"type": "string", "enum": list(HEALTH_SERVICES)}, "start_ts": _START, "end_ts": _END},
+          ["service", "start_ts", "end_ts"]),
 ]
 
 
