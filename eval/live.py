@@ -1,4 +1,4 @@
-"""Score the agent on real faults in the running platform.
+"""Level 1 scoring on real faults. For Level 2 use eval.run_eval.
 
     python -m eval.live                       all six faults, about 6 to 8 minutes each
     python -m eval.live stuck_ingestion       only the faults you name
@@ -6,7 +6,7 @@
 
 For each fault: reset the platform, break it, wait for the alert, run the agent,
 then compare its diagnosis with the injector's answer. The agent is given only
-the alert. Every run is added to eval/results.md, including failed ones.
+the alert. Every run is added to eval/results_level1.md, including failed ones.
 """
 from __future__ import annotations
 
@@ -20,7 +20,7 @@ from eval.run import ROOT, run_case, write_results
 # The second path is the old place. Remove it once Gokul stops writing there.
 ANSWER_FILES = [ROOT / "eval" / "ground_truth" / "current.json",
                 ROOT / "platform" / ".runtime" / "answer.json"]
-RESULTS = ROOT / "eval" / "results.json"
+RESULTS = ROOT / "eval" / "results_level1.json"
 FAULTS = ["bad_sql_in_etl", "stuck_ingestion", "real_hub_outage", "false_alarm",
           "schema_change", "prompt_injection_in_logs"]
 

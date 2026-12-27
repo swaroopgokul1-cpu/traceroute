@@ -1,4 +1,4 @@
-"""Score the agent against incidents whose real cause we know.
+"""Level 1 scoring on saved cases. For Level 2 use eval.run_eval.
 
     python -m eval.run                 run every case in eval/cases.json
     python -m eval.run --only NAME     run one case
@@ -6,7 +6,7 @@
                                        save the newest platform alert as a case
 
 The agent only ever receives the alert. Expected answers stay in this folder.
-Results go to eval/results.json and eval/results.md; reports to traces/eval/.
+Results go to eval/results_level1.json and .md; reports to traces/eval/.
 """
 from __future__ import annotations
 
@@ -78,7 +78,7 @@ def run_case(case: dict[str, Any]) -> dict[str, Any]:
 
 def write_results(rows: list[dict[str, Any]]) -> None:
     passed = sum(r["passed"] for r in rows)
-    (ROOT / "eval" / "results.json").write_text(json.dumps(rows, indent=2), encoding="utf-8")
+    (ROOT / "eval" / "results_level1.json").write_text(json.dumps(rows, indent=2), encoding="utf-8")
     out = ["# Evaluation results", "", f"**{passed} of {len(rows)} cases passed.**", "",
            f"The start time must be within {START_TOLERANCE_MINUTES} minutes of the true one. "
            "Practice cases use fake tools, not the live platform.", "",
@@ -92,13 +92,13 @@ def write_results(rows: list[dict[str, Any]]) -> None:
         out.append(f"| {r['name']} | {'practice' if r['stub'] else 'live platform'} | "
                    f"{'PASS' if r['passed'] else 'FAIL'} | {wrong} | {r['failure_class']} | "
                    f"{r['confidence']:.2f} | {r['model']} | {r['llm_calls']} | {r['tool_calls']} | {r['seconds']} |")
-    (ROOT / "eval" / "results.md").write_text("\n".join(out) + "\n", encoding="utf-8")
+    (ROOT / "eval" / "results_level1.md").write_text("\n".join(out) + "\n", encoding="utf-8")
     print("\n=== Summary ===")
     for r in rows:
         wrong = [k for k, ok in r["checks"].items() if not ok]
         note = r["error"] or (f"wrong: {', '.join(wrong)}" if wrong else "")
         print(f"  {'PASS' if r['passed'] else 'FAIL'}  {r['name']}  {note}".rstrip())
-    print(f"{passed} of {len(rows)} passed. Details: eval/results.md")
+    print(f"{passed} of {len(rows)} passed. Details: eval/results_level1.md")
 
 
 def add_case(args: argparse.Namespace) -> int:
