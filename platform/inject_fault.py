@@ -2,6 +2,7 @@
 
     python platform/inject_fault.py bad_sql_in_etl
     python platform/inject_fault.py random          (keeps the choice secret)
+    python platform/inject_fault.py --surprise      (same, but at a random moment)
     python platform/inject_fault.py --reveal        (shows what was broken)
 
 Details such as the hub and the release are picked at random every time.
@@ -11,6 +12,7 @@ Some faults also change a file in platform/configs/. 'make reset' puts it back.
 import json
 import random
 import sys
+import time
 
 from common import (ANSWER, EFFECTS, OLD_ANSWER, add_deploy, change_setting, iso, log, make_deploy,
                     settings, timedelta, utcnow, write_json)
@@ -174,12 +176,18 @@ def main():
     if choice == "--reveal":
         print(ANSWER.read_text(encoding="utf-8") if ANSWER.exists() else "Nothing is broken.")
         return 0
+    surprise = choice == "--surprise"
+    if surprise:
+        choice = "random"
     if choice != "random" and choice not in FAULTS:
         print("Choose one of: " + ", ".join([*FAULTS, "random"]))
         return 2
     if EFFECTS.exists():
         print("Something is already broken. Run 'make reset' first.")
         return 1
+    if surprise:
+        print("Something will break in the next 2 minutes. Keep this window open.", flush=True)
+        time.sleep(random.uniform(5, 120))
     name = random.choice(list(FAULTS)) if choice == "random" else choice
     now = utcnow()
     changes, (kind, component, cause) = FAULTS[name]()

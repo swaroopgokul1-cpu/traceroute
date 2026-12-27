@@ -145,7 +145,9 @@ def check_a():
                        if p.is_file() and p.suffix in {".py", ".sql", ".sh"})
     for word in ("scan_events", "shipments", "etl_runs", "agent_reader"):
         check(word in source, f"platform code mentions {word}", "not found")
-    if need_file("platform/deploys.json"):
+    if not (ROOT / "platform/deploys.json").is_file():
+        report("WARN", "platform/deploys.json not found yet (start the platform first)")
+    else:
         try:
             rows = json.loads(read(ROOT / "platform/deploys.json"))
         except json.JSONDecodeError:

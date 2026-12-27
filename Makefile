@@ -4,7 +4,7 @@ PY := $(shell test -x .venv/bin/python && echo .venv/bin/python || echo python3)
 WORKERS := generator ingestion etl carrier_api alert
 RUN := docker compose exec -T generator python
 
-.PHONY: setup up down reset inject reveal check demo eval live dashboard logs clean
+.PHONY: setup up down reset inject random-incident reveal check demo eval live dashboard test logs clean
 
 # Makes .env and the Python environment if they are missing.
 setup:
@@ -31,6 +31,14 @@ reset:
 inject:
 	@$(RUN) platform/inject_fault.py $(FAULT)
 
+# Practice for the judges' hidden incidents. Breaks something secret at a random moment,
+# waits for the alert and prints the command that starts the agent. Run "make reset" first.
+random-incident:
+	@$(RUN) platform/inject_fault.py --surprise
+	@ALERT=$$($(RUN) platform/wait_alert.py) && cat $$ALERT && echo && \
+	  echo "Now run:   python -m agent.run --alert $$ALERT" && \
+	  echo "Afterwards, see what was really broken:   make reveal"
+
 reveal:
 	@$(RUN) platform/inject_fault.py --reveal
 
@@ -52,6 +60,11 @@ live:
 # Guided page at http://localhost:8050. Keep it open in its own Terminal window.
 dashboard:
 	$(PY) -m dashboard.server
+
+# Runs every automatic test, then checks each part against CONTRACT.md.
+test:
+	$(PY) -m pytest -q
+	$(PY) check_contract.py all
 
 logs:
 	tail -n 20 logs/generator.log logs/ingestion.log logs/etl.log logs/carrier_api.log
