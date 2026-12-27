@@ -10,7 +10,7 @@ from typing import Any
 
 from .contract import dumps, to_iso
 
-OUTPUT_FILES = ["trace.json", "usage.json", "diagnosis.json", "verification.json", "report.md"]
+OUTPUT_FILES = ["trace.json", "usage.json", "diagnosis.json", "recommendation.json", "verification.json", "report.md"]
 
 
 class Recorder:

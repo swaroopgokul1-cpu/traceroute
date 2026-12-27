@@ -22,10 +22,33 @@ def _cite(ids: list[str]) -> str:
 
 
 def _code(value: Any) -> str:
-    text = dumps(value)
+    text = value if isinstance(value, str) else dumps(value)
     if len(text) > EXCERPT_CHARS:
         text = text[:EXCERPT_CHARS] + " ... (shortened, full version in trace.json)"
     return "```text\n" + text.replace("```", "'''") + "\n```"
+
+
+def _recommendation(r: dict[str, Any]) -> list[str]:
+    impact = r["impact"]
+    out = ["", "## Recommendation (for a human to decide)", "",
+           "**Nothing has been changed. The steps below are suggestions only.**", "",
+           f"{_inline(r['summary'])}", "",
+           f"Confidence in this plan: {r['confidence']:.2f} {_cite(r['evidence_ids'])}", "",
+           "### Suggested steps", ""]
+    for a in r["proposed_actions"]:
+        out += [f"{a['step']}. **{_inline(a['description'])}** ({_inline(a['change_type'])}, "
+                f"{_inline(a['target_component'])})", "", _code(a["proposed_change_text"]), ""]
+    out += ["### Risks", "", "| Risk | Likelihood | How to reduce it |", "|---|---|---|"]
+    out += [f"| {_inline(x['risk'])} | {_inline(x['likelihood'])} | {_inline(x['mitigation'])} |" for x in r["risks"]]
+    out += ["", "### Impact", "",
+            f"- Components: {_inline(', '.join(impact['affected_components']) or 'not stated')}",
+            f"- Hubs or packages: {_inline(impact['affected_hubs_or_packages'] or 'not stated')}",
+            f"- Expected downtime: {_inline(impact['expected_downtime'] or 'not stated')}",
+            f"- Business impact: {_inline(impact['business_impact'] or 'not stated')}"]
+    out += ["", "### How to check that it worked", ""] + [f"- {_inline(v)}" for v in r["validation_approach"]]
+    out += ["", "### How to undo it", ""] + [f"- {_inline(v)}" for v in r["rollback_plan"]]
+    out += ["", "### Alternatives considered", ""]
+    return out + [f"- **{_inline(x['option'])}**: {_inline(x['why_not_chosen'])}" for x in r["alternatives_considered"]]
 
 
 def build_report(alert: dict[str, Any], outcome: Outcome, evidence: dict[str, dict[str, Any]],
@@ -64,6 +87,8 @@ def build_report(alert: dict[str, Any], outcome: Outcome, evidence: dict[str, di
         out += ["", "## Claims removed by the verifier", ""]
         out += [f"- {_inline(r['claim'] or '(empty)')} (cited: {_inline(', '.join(map(str, r['cited'])) or 'nothing')})"
                 for r in v.rejected_claims]
+
+    out += _recommendation(outcome.recommendation)
 
     out += ["", "## Evidence", ""]
     for eid in d["evidence_ids"]:

@@ -33,6 +33,16 @@ DIAGNOSIS_FIELDS = [
 ]
 
 
+# Exact key order of recommendation.json.
+RECOMMENDATION_FIELDS = [
+    "incident_id", "summary", "proposed_actions", "risks", "impact",
+    "validation_approach", "rollback_plan", "alternatives_considered",
+    "confidence", "evidence_ids",
+]
+CHANGE_TYPES = ["code", "config", "data", "infra", "ops"]
+LIKELIHOODS = ["low", "medium", "high"]
+
+
 def load_prompt(name: str) -> str:
     return (PROMPTS_DIR / name).read_text(encoding="utf-8")
 
@@ -189,6 +199,35 @@ def build_tool_schemas(failure_classes: list[str],
                "timeline": _list(_obj({"ts": _text("UTC ISO 8601"), "event": _STR,
                                        "evidence_id": _text("The one evidence ID that best supports this")}),
                                  "Key events in time order")}),
+        _tool("submit_recommendation",
+              "Submit the recommendation for a human to review. Only after the diagnosis is accepted. "
+              "Everything in it is text for a person to read; nothing is ever run.",
+              {"summary": _text("The plan in one or two plain sentences"),
+               "proposed_actions": _list(_obj({
+                   "step": {"type": "integer", "description": "1, 2, 3, ..."},
+                   "description": _text("What the human should do, and why"),
+                   "target_component": _text("The service, table, hub or setting to act on"),
+                   "change_type": {"type": "string", "enum": CHANGE_TYPES},
+                   "proposed_change_text": _text("The exact change, written as text"),
+               }), "Steps in the order a human should do them"),
+               "risks": _list(_obj({
+                   "risk": _text("What could go wrong because of this change"),
+                   "likelihood": {"type": "string", "enum": LIKELIHOODS},
+                   "mitigation": _text("How to reduce it"),
+               }), "At least one"),
+               "impact": _obj({
+                   "affected_components": _list(_STR, "Everything the change touches or affects"),
+                   "affected_hubs_or_packages": _text("Which or how many, or 'not measured'"),
+                   "expected_downtime": _text("How long, or 'none', with the reason"),
+                   "business_impact": _text("What it means for deliveries and customers"),
+               }),
+               "validation_approach": _list(_STR, "How to check that it worked: what to look at, "
+                                                  "the result that shows success, how long to wait"),
+               "rollback_plan": _list(_STR, "When to undo the change, and the exact steps"),
+               "alternatives_considered": _list(_obj({
+                   "option": _STR, "why_not_chosen": _STR}), "At least one"),
+               "confidence": {"type": "number", "description": "0 to 1: how sure you are that this plan works"},
+               "evidence_ids": _list(_STR, "Evidence IDs that support this plan")}),
     ]
     return [s for s in schemas if available is None or s["name"] not in DATA_TOOLS
             or s["name"] in available]

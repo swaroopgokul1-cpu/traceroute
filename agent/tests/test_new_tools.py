@@ -65,4 +65,5 @@ def test_tools_that_are_not_merged_yet_are_not_offered(monkeypatch):
     monkeypatch.setitem(sys.modules, "fake_tools", module)
     available = Toolbox("fake_tools").available
     names = [t["name"] for t in build_tool_schemas(["unknown"], available)]
-    assert names == [*DATA_TOOLS[:4], "record_detection", "record_hypotheses", "submit_diagnosis"]
+    assert names == [*DATA_TOOLS[:4], "record_detection", "record_hypotheses", "submit_diagnosis",
+                     "submit_recommendation"]

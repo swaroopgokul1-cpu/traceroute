@@ -1,7 +1,7 @@
 """Looking upstream, past incidents as hints only, and distrust of flagged results."""
 from agent import tools_stub
 from agent.contract import DATA_TOOLS, build_tool_schemas
-from agent.loop import MAX_MODEL_CALLS, MAX_TOOL_CALLS
+from agent.loop import INVESTIGATION_CALLS, MAX_TOOL_CALLS
 from agent.toolbox import Toolbox
 from agent.verifier import verify
 
@@ -33,6 +33,15 @@ def test_unchecked_upstream_services_are_named():
     assert is_error and "carrier_api" in text and "ingestion" not in text
 
 
+def test_reading_the_map_is_not_enough():
+    run = upgraded([record("get_metric")])
+    assert "get_dependency_map" in run._submit(CAUSE)[0]
+    run.toolbox.evidence["E2"] = MAP            # it reads the map, but checks nothing in it
+    text, is_error = run._submit(CAUSE)
+    assert is_error and "carrier_api, ingestion" in text
+    assert run._submit(CAUSE)[1] is False       # never more than twice
+
+
 def test_no_question_when_upstream_was_checked():
     run = upgraded([MAP, record("read_logs", service="ingestion"),
                     record("get_service_health", service="carrier_api")])
@@ -40,7 +49,7 @@ def test_no_question_when_upstream_was_checked():
 
 
 def test_no_question_when_it_could_not_be_answered():
-    assert upgraded([], model_calls=MAX_MODEL_CALLS - 2)._submit(CAUSE)[1] is False
+    assert upgraded([], model_calls=INVESTIGATION_CALLS - 1)._submit(CAUSE)[1] is False
     run = upgraded([])
     run.toolbox.available = DATA_TOOLS[:4]      # the map tool is not merged yet
     assert run._submit(CAUSE)[1] is False

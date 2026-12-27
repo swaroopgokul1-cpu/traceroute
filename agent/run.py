@@ -64,7 +64,7 @@ def main(argv: list[str] | None = None) -> int:
     load_dotenv(REPO_ROOT / ".env")
     try:
         alert = load_alert(args.alert, parse_ts)
-        prompts = {"system.md": load_prompt("system.md"), "kickoff.md": load_prompt("kickoff.md")}
+        prompts = {n: load_prompt(n) for n in ("system.md", "kickoff.md", "recommend.md")}
         classes, benign = parse_failure_classes(prompts["system.md"])
         toolbox = Toolbox(STUB_TOOLS_MODULE if args.stub else REAL_TOOLS_MODULE)
         llm = create_llm()
@@ -80,10 +80,11 @@ def main(argv: list[str] | None = None) -> int:
     if waiting:
         print(f"Note: not merged yet, so not used: {', '.join(waiting)}")
     outcome = Investigation(incident_id, alert, toolbox, llm, recorder, prompts["system.md"],
-                            prompts["kickoff.md"], classes, benign).run()
+                            prompts["kickoff.md"], prompts["recommend.md"], classes, benign).run()
 
     result, usage = outcome.verification, recorder.usage()
     recorder.write("diagnosis.json", dumps(result.diagnosis, indent=2))
+    recorder.write("recommendation.json", dumps(outcome.recommendation, indent=2))
     recorder.write("verification.json", dumps(result.summary(), indent=2))
     recorder.write("report.md", build_report(alert, outcome, toolbox.evidence, usage))
 
@@ -92,6 +93,9 @@ def main(argv: list[str] | None = None) -> int:
     print(f"Incident:    {'real' if d['is_real_incident'] else 'not an incident'}, "
           f"{d['failure_class']}, severity {d['severity']}")
     print(f"Root cause:  {d['root_cause']}")
+    print(f"Suggestion:  {outcome.recommendation['summary']}")
+    print(f"             ({len(outcome.recommendation['proposed_actions'])} steps for a human to review. "
+          "Nothing has been changed.)")
     print(f"Usage:       {usage['tool_calls']} tool calls, {usage['input_tokens']} tokens in, "
           f"{usage['output_tokens']} out, {usage['time_taken_seconds']} s")
     print(f"Files:       {recorder.folder}")

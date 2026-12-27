@@ -52,6 +52,20 @@ INVESTIGATE = [("get_deploy_history", {"start_ts": A, "end_ts": B}),
                ("get_service_health", {"service": "db", "start_ts": A, "end_ts": B})]
 
 
+PLAN = {
+    "summary": "Put the ingestion workers back to 8.",
+    "proposed_actions": [{"step": 1, "description": "Restore the worker count", "target_component": "ingestion",
+                          "change_type": "config", "proposed_change_text": "consumer_workers: 2 -> 8"}],
+    "risks": [{"risk": "More load on the database", "likelihood": "low", "mitigation": "Watch it for 10 minutes"}],
+    "impact": {"affected_components": ["ingestion", "etl"], "affected_hubs_or_packages": "not measured",
+               "expected_downtime": "none", "business_impact": "Delivery times become correct again"},
+    "validation_approach": ["ingestion_lag_seconds is back under 10 within 30 minutes"],
+    "rollback_plan": ["If database errors appear, set consumer_workers back to 2"],
+    "alternatives_considered": [{"option": "Wait for the queue to drain", "why_not_chosen": "It keeps growing"}],
+    "confidence": 0.85, "evidence_ids": ["E3", "E4"]}
+RECOMMEND = [("submit_recommendation", PLAN)]
+
+
 def submit(**changes):
     return ("submit_diagnosis", {**copy.deepcopy(GOOD), **changes})
 
@@ -82,21 +96,22 @@ def fake(request):
 
 
 def test_full_run_writes_every_file(tmp_path, fake):
-    with fake([OBSERVE, [DETECT, HYPOTHESES], INVESTIGATE, [submit()]]) as api:
+    with fake([OBSERVE, [DETECT, HYPOTHESES], INVESTIGATE, [submit()], RECOMMEND]) as api:
         done, files = run_cli(api, tmp_path)
     assert done.returncode == 0, done.stderr
     assert api.violations == []
-    assert set(files) == {"trace.json", "usage.json", "diagnosis.json", "verification.json", "report.md"}
+    assert set(files) == {"trace.json", "usage.json", "diagnosis.json", "verification.json", "report.md",
+                          "recommendation.json"}
     diagnosis = json.loads(files["diagnosis.json"])
     assert list(diagnosis) == DIAGNOSIS_FIELDS
     assert diagnosis["incident_id"] == "INC-STUB-001"
     assert diagnosis["evidence_ids"] == ["E2", "E3", "E4"]
     usage = json.loads(files["usage.json"])
-    assert usage["tool_calls"] == 6 and usage["llm_calls"] == 4
-    assert usage["input_tokens"] == 4 * 160 and usage["output_tokens"] == 80
+    assert usage["tool_calls"] == 6 and usage["llm_calls"] == 5
+    assert usage["input_tokens"] == 5 * 160 and usage["output_tokens"] == 100
     assert usage["model_version"] == "fake-model-1"
     trace = json.loads(files["trace.json"])
-    assert [e["type"] for e in trace["events"]].count("llm_call") == 4
+    assert [e["type"] for e in trace["events"]].count("llm_call") == 5
     assert trace["prompts"]["system.md"] == load_prompt("system.md")
     assert "consumer_workers" in files["report.md"]
     assert "abc123" not in files["trace.json"] and "ops.lead" not in files["trace.json"]
@@ -105,33 +120,33 @@ def test_full_run_writes_every_file(tmp_path, fake):
 def test_tool_budget_and_phase_order_are_enforced(tmp_path, fake):
     one = ("get_metric", {"name": "scan_volume", "start_ts": A, "end_ts": B})
     with fake([[submit()], [DETECT], [one, one], [HYPOTHESES], [DETECT, HYPOTHESES], [submit()],
-                  [one] * 20, [submit()]]) as api:
+                  [one] * 20, [submit()], RECOMMEND]) as api:
         done, files = run_cli(api, tmp_path)
     assert done.returncode == 0 and api.violations == []
     trace = json.loads(files["trace.json"])
     assert json.loads(files["usage.json"])["tool_calls"] == 15
     assert sum(e["type"] == "tool_call_refused" for e in trace["events"]) == 7
-    steps = [(e["name"], e["accepted"]) for e in trace["events"] if e["type"] == "step"]
+    steps = [(e["name"], e["accepted"]) for e in trace["events"] if e["type"] == "step"][:-1]
     assert steps == [("submit_diagnosis", False), ("record_detection", False),
                      ("record_hypotheses", False), ("record_detection", True),
-                     ("record_hypotheses", True), ("submit_diagnosis", False), ("submit_diagnosis", False),
-                     ("submit_diagnosis", True)]   # the last refusal asks for a look upstream
+                     ("record_hypotheses", True), ("submit_diagnosis", False),
+                     ("submit_diagnosis", True)]
 
 
 def test_fake_citation_is_returned_then_corrected(tmp_path):
     bad = submit(causal_chain=[{"claim": "Invented", "evidence_ids": ["E99"]}])
-    with FakeAPI([OBSERVE, [DETECT, HYPOTHESES], INVESTIGATE, [bad], [submit()]]) as api:
+    with FakeAPI([OBSERVE, [DETECT, HYPOTHESES], INVESTIGATE, [bad], [submit()], RECOMMEND]) as api:
         done, files = run_cli(api, tmp_path)
     assert json.loads(files["verification.json"])["status"] == "supported"
-    assert "E99, which does not exist" in json.dumps(api.requests[-1]["messages"][-1])
+    assert "E99, which does not exist" in json.dumps(api.requests[-2]["messages"][-1])
 
 
 def test_repeated_fake_citation_ends_inconclusive(tmp_path):
     bad = submit(evidence_ids=["E99"])
-    with FakeAPI([OBSERVE, [DETECT, HYPOTHESES], INVESTIGATE, [bad]]) as api:
+    with FakeAPI([OBSERVE, [DETECT, HYPOTHESES], INVESTIGATE, [bad], [bad], [bad], RECOMMEND]) as api:
         done, files = run_cli(api, tmp_path)
     diagnosis = json.loads(files["diagnosis.json"])
-    assert len(api.requests) == 6  # first attempt plus two revisions
+    assert len(api.requests) == 7  # first attempt, two revisions, recommendation
     assert diagnosis["confidence"] < 0.5 and diagnosis["missing_evidence"]
     assert diagnosis["root_cause"].startswith("INCONCLUSIVE")
     assert "E99" not in diagnosis["evidence_ids"]
@@ -202,7 +217,7 @@ def test_real_tools_package_and_platform_folder(tmp_path):
     (repo / "tools" / "registry.py").write_text("from agent.tools_stub import call_tool, reset_evidence\n")
     out = tmp_path / "out"
     out.mkdir()
-    with FakeAPI([OBSERVE, [DETECT, HYPOTHESES], INVESTIGATE, [submit()]]) as api:
+    with FakeAPI([OBSERVE, [DETECT, HYPOTHESES], INVESTIGATE, [submit()], RECOMMEND]) as api:
         done, files = run_cli(api, out, root=repo, stub=False)
     assert done.returncode == 0, done.stderr
     assert json.loads(files["usage.json"])["tools_module"] == "tools"

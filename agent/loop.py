@@ -1,7 +1,8 @@
-"""The investigation loop: Observe, Detect, Hypothesise, Investigate, Diagnose, Verify.
+"""The investigation loop: Observe, Detect, Hypothesise, Investigate, Diagnose, Verify, Recommend.
 
 The model chooses what to query. This code enforces the order of the phases, the
 tool budget, and verification. It knows nothing about particular failures.
+It only observes and writes text: no step here can change the platform.
 """
 from __future__ import annotations
 
@@ -12,18 +13,21 @@ from typing import Any
 
 from .contract import DATA_TOOLS, SERVICES, UNKNOWN, build_tool_schemas, dumps, parse_ts, to_iso
 from .llm import LLMError
+from .recommender import fallback_recommendation, format_recommendation
 from .recorder import Recorder
 from .toolbox import Toolbox
 from .verifier import Verification, verify
 
 MAX_TOOL_CALLS = 15      # data tool calls per incident
 MAX_MODEL_CALLS = 12     # model requests per incident (contract limit)
+RECOMMEND_CALLS = 3      # of those, kept back for writing the recommendation
+INVESTIGATION_CALLS = MAX_MODEL_CALLS - RECOMMEND_CALLS
 MAX_REVISIONS = 2        # times a rejected diagnosis may be corrected
 MAX_REFUSALS = 2         # times a dismissal without the basic checks is sent back
 MAX_BAD_RESPONSES = 3    # consecutive truncated or tool-less responses
 
-OBSERVE, DETECT, HYPOTHESISE, INVESTIGATE, DIAGNOSE, VERIFY = (
-    "Observe", "Detect", "Hypothesise", "Investigate", "Diagnose", "Verify")
+OBSERVE, DETECT, HYPOTHESISE, INVESTIGATE, DIAGNOSE, VERIFY, RECOMMEND = (
+    "Observe", "Detect", "Hypothesise", "Investigate", "Diagnose", "Verify", "Recommend")
 
 
 @dataclass
@@ -32,16 +36,17 @@ class Outcome:
     detection: dict[str, Any] | None
     hypotheses: list[dict[str, Any]]
     stop_reason: str
+    recommendation: dict[str, Any]
     llm_failed: bool = False
 
 
 class Investigation:
     def __init__(self, incident_id: str, alert: dict[str, Any], toolbox: Toolbox, llm: Any,
-                 recorder: Recorder, system_prompt: str, kickoff: str,
+                 recorder: Recorder, system_prompt: str, kickoff: str, recommend_prompt: str,
                  failure_classes: list[str], benign_classes: set[str]):
         self.incident_id, self.alert = incident_id, alert
         self.toolbox, self.llm, self.recorder = toolbox, llm, recorder
-        self.system_prompt = system_prompt
+        self.system_prompt, self.recommend_prompt = system_prompt, recommend_prompt
         self.failure_classes, self.benign_classes = failure_classes, benign_classes
         # System prompt, tools and past messages must never change during a run:
         # the API rejects edits to earlier turns. Only append to self.messages.
@@ -60,7 +65,9 @@ class Investigation:
         self.extra_calls = 0         # granted only for checks a dismissal still needs
         self.dismissals_refused = 0
         self.challenged = False
-        self.upstream_asked = False
+        self.map_asked = self.upstream_asked = False
+        self.recommendation: dict[str, Any] | None = None
+        self.recommend_after = 0     # the model call that ended the diagnosis
         self.done = False
 
     # ------------------------------------------------------------------ run
@@ -104,20 +111,23 @@ class Investigation:
                     stop = "the model stopped calling tools"
                     break
                 self.messages.append({"role": "user", "content":
-                                      "Continue by calling a tool. " + self._status()})
+                                      "Continue by calling a tool. " + self._next_instructions()})
                 continue
 
             bad = 0
             results = [self._handle(call) for call in calls]
             if self.done:
-                stop = "diagnosis submitted and verified"
+                stop = "recommendation submitted"
                 break
             self.messages.append({"role": "user", "content":
-                                  results + [{"type": "text", "text": self._status()}]})
+                                  results + [{"type": "text", "text": self._next_instructions()}]})
 
         if self.verification is None:
             self._verify(self._fallback(stop))
-        outcome = Outcome(self.verification, self.detection, self.hypotheses, stop, llm_failed)
+        if self.recommendation is None:
+            self.recommendation = fallback_recommendation(self.verification.diagnosis, stop)
+        outcome = Outcome(self.verification, self.detection, self.hypotheses, stop,
+                          self.recommendation, llm_failed)
         self.recorder.finish(stop, self.verification.status)
         return outcome
 
@@ -130,9 +140,12 @@ class Investigation:
         elif name in DATA_TOOLS:
             text, is_error = self._data_call(name, args)
         else:
+            if (name == "submit_recommendation") != (self.phase == RECOMMEND):
+                return self._out_of_order(call)
             handler = {"record_detection": self._record_detection,
                        "record_hypotheses": self._record_hypotheses,
-                       "submit_diagnosis": self._submit}.get(name)
+                       "submit_diagnosis": self._submit,
+                       "submit_recommendation": self._recommend}.get(name)
             try:
                 text, is_error = handler(args) if handler else (f"Unknown tool: {name}", True)
             except (AttributeError, KeyError, TypeError):
@@ -143,6 +156,13 @@ class Investigation:
         if is_error:
             result["is_error"] = True
         return result
+
+    def _out_of_order(self, call: dict[str, Any]) -> dict[str, Any]:
+        text = ("The diagnosis is final. Call submit_recommendation." if self.phase == RECOMMEND
+                else "Not yet. First get your diagnosis accepted.")
+        self.recorder.event("step", self.phase, name=call["name"], args=call["input"],
+                            accepted=False, reply=text)
+        return {"type": "tool_result", "tool_use_id": call["id"], "content": text, "is_error": True}
 
     def _data_call(self, name: str, args: dict[str, Any]) -> tuple[str, bool]:
         if self.calls_used >= MAX_TOOL_CALLS + self.extra_calls:
@@ -176,7 +196,10 @@ class Investigation:
         self.detection = args
         if self.phase in (OBSERVE, DETECT):
             self.phase = HYPOTHESISE
-        return "Detection recorded. Now record at least two competing hypotheses.", False
+        text = "Detection recorded. Now record at least two competing hypotheses."
+        if "get_dependency_map" in self.toolbox.available and not self._dependencies():
+            text += " Also read get_dependency_map, and check the services upstream of the symptom."
+        return text, False
 
     def _record_hypotheses(self, args: dict[str, Any]) -> tuple[str, bool]:
         if self.detection is None:
@@ -211,8 +234,18 @@ class Investigation:
             self.revisions += 1
             return ("Verification found problems. Correct them and submit again:\n- "
                     + "\n- ".join(verification.problems)), True
-        self.done = True
+        self._start_recommending()
         return f"Diagnosis accepted as {verification.status}.", False
+
+    def _start_recommending(self) -> None:
+        self.phase, self.recommend_after = RECOMMEND, self.model_calls
+
+    def _recommend(self, args: dict[str, Any]) -> tuple[str, bool]:
+        if self.model_calls <= self.recommend_after:
+            return "Read the instructions for the recommendation first, then submit it.", True
+        self.recommendation = format_recommendation(self.incident_id, args)
+        self.done = True
+        return "Recommendation recorded for human review.", False
 
     def _object_to_dismissal(self, args: dict[str, Any]) -> str | None:
         """Push back when the agent wants to call an alert harmless.
@@ -221,7 +254,7 @@ class Investigation:
         here and not left to the prompt. First the basic checks must be done, with extra
         tool calls if the budget is spent. Then the dismissal is challenged once.
         """
-        if not self._dismisses(args) or MAX_MODEL_CALLS - self.model_calls < 2:
+        if not self._dismisses(args) or INVESTIGATION_CALLS - self.model_calls < 2:
             return None
         unchecked = self._unchecked_before_dismissal(args)
         if unchecked and self.dismissals_refused < MAX_REFUSALS:
@@ -244,21 +277,21 @@ class Investigation:
                 "it. If the gap is still unexplained, use failure_class 'unknown' with low confidence.")
 
     def _object_to_unchecked_upstream(self, args: dict[str, Any]) -> str | None:
-        """Ask once for a look upstream, if the agent names a cause without having looked.
+        """Send back a cause that was named without looking upstream.
 
-        Uses only the dependency map the agent read, so it works for any service.
+        At most twice: once to read the dependency map, once to check the services in it.
+        Uses only the map the agent read, so it works for any service.
         """
         if (self._dismisses(args) or self.upstream_asked
                 or "get_dependency_map" not in self.toolbox.available
-                or MAX_MODEL_CALLS - self.model_calls < 3):
+                or INVESTIGATION_CALLS - self.model_calls < 2):
             return None
         done = [r for r in self.toolbox.evidence.values() if r["status"] != "error"]
-        depends_on: dict[str, list[str]] = {}
-        for record in done:
-            if record["tool"] == "get_dependency_map" and isinstance(record["result"], dict):
-                depends_on.update(record["result"])
+        depends_on = self._dependencies()
         if not depends_on:
-            self.upstream_asked = True
+            if self.map_asked:
+                return None
+            self.map_asked = True
             self._allow_extra_calls(3)
             return ("You have not looked upstream. Read get_dependency_map, check the services that the "
                     "affected component depends on, then submit again. Change your conclusion if the "
@@ -278,6 +311,14 @@ class Investigation:
         return (f"The affected component depends on services you have not checked: {', '.join(unchecked)}. "
                 "Look at their health or logs around the start of the problem, then submit again. Change "
                 "your conclusion if the problem started in one of them.")
+
+    def _dependencies(self) -> dict[str, list[str]]:
+        """Everything the agent has read from the dependency map so far."""
+        found: dict[str, list[str]] = {}
+        for record in self.toolbox.evidence.values():
+            if record["tool"] == "get_dependency_map" and record["status"] == "ok":
+                found.update(record["result"])
+        return found
 
     def _allow_extra_calls(self, count: int) -> None:
         """Make sure a required check can be done even if the budget is spent."""
@@ -332,12 +373,27 @@ class Investigation:
         return self.verification
 
     # -------------------------------------------------------------- helpers
+    def _next_instructions(self) -> str:
+        """What the model reads after each turn. Starts the recommendation when it is time."""
+        if self.phase != RECOMMEND and self.model_calls >= INVESTIGATION_CALLS:
+            # Out of turns: keep the best checked draft, or an honest empty diagnosis.
+            if self.verification is None:
+                self._verify(self._fallback(f"no diagnosis after {self.model_calls} model calls"))
+            self._start_recommending()
+        if self.phase == RECOMMEND and self.recommend_after == self.model_calls:
+            diagnosis = dumps(self.verification.diagnosis, indent=2).replace("<", "\\u003c")
+            return self.recommend_prompt.replace("{{DIAGNOSIS_JSON}}", diagnosis) + "\n" + self._status()
+        return self._status()
+
     def _status(self) -> str:
         left = MAX_TOOL_CALLS + self.extra_calls - self.calls_used
-        turns = MAX_MODEL_CALLS - self.model_calls
+        limit = MAX_MODEL_CALLS if self.phase == RECOMMEND else INVESTIGATION_CALLS
+        turns = max(0, limit - self.model_calls)
         text = (f"[Status] Phase: {self.phase}. Data tool calls left: {left} of {MAX_TOOL_CALLS}. "
-                f"Turns left: {turns} of {MAX_MODEL_CALLS}.")
-        if left == 0 or turns <= 3:
+                f"Turns left in this part: {turns}.")
+        if self.phase == RECOMMEND:
+            text += " Call submit_recommendation now."
+        elif left == 0 or turns <= 3:
             text += " Finish the remaining recording steps and submit your diagnosis now."
         return text
 
