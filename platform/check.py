@@ -2,10 +2,12 @@
 import json
 import sys
 import time
+import urllib.request
 
 import psycopg
 
-from common import ALERTS, DEPLOYS, EFFECTS, LOGS, connect, utcnow, wait_until_seeded
+from common import (ALERTS, DEPLOYS, EFFECTS, LOGS, connect, settings, utcnow,
+                    wait_until_seeded)
 
 failed = 0
 
@@ -35,6 +37,12 @@ def main():
     good = one("SELECT count(*) FROM etl_runs WHERE status = 'success' "
                "AND started_ts > now() - interval '75 seconds'")
     check("ETL is succeeding", good >= 1, f"{good} good runs in 75s")
+    try:
+        url = settings("etl")["carrier_api"]["base_url"] + "/health"
+        with urllib.request.urlopen(url, timeout=3) as answer:
+            check("delivery partner API is answering", answer.status == 200)
+    except OSError as error:
+        check("delivery partner API is answering", False, error)
     rate = one("SELECT avg((delivered_ts IS NOT NULL AND delivered_ts <= promised_ts)::int) FROM "
                "shipments WHERE promised_ts BETWEEN now() - interval '15 minutes' AND now()") or 0
     check("on-time rate is healthy", rate > 0.8, f"{float(rate):.0%}")
@@ -53,7 +61,7 @@ def main():
                 blocked += 1
         check("agent_reader cannot write", blocked == len(attempts), f"{blocked} of {len(attempts)} blocked")
 
-    for service in ("generator", "ingestion", "etl"):
+    for service in ("generator", "ingestion", "etl", "carrier_api"):
         try:
             rows = [json.loads(line) for line in open(LOGS / f"{service}.log", encoding="utf-8")]
             ok = bool(rows) and all(set(row) == {"ts", "service", "level", "message"} for row in rows)

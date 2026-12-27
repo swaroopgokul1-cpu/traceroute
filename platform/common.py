@@ -12,6 +12,7 @@ ROOT = Path(__file__).resolve().parent.parent
 LOGS = ROOT / "logs"
 ALERTS = ROOT / "alerts"
 DEPLOYS = ROOT / "platform" / "deploys.json"
+CONFIGS = ROOT / "platform" / "configs"
 RUNTIME = ROOT / "platform" / ".runtime"   # private to the platform, no agent tool reads it
 EFFECTS = RUNTIME / "effects.json"
 GROUND_TRUTH = ROOT / "eval" / "ground_truth"      # true answers, no agent tool reads it
@@ -62,6 +63,12 @@ def effects():
     except (FileNotFoundError, json.JSONDecodeError):
         return {}
     return data if utcnow() >= parse(data["from"]) else {}
+
+
+def settings(service):
+    """The service's current settings, from platform/configs/<service>.yaml."""
+    import yaml
+    return yaml.safe_load((CONFIGS / f"{service}.yaml").read_text(encoding="utf-8"))
 
 
 def make_deploy(moment, service, author, message, config_change=None):

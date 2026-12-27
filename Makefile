@@ -1,7 +1,7 @@
 # TraceRoute commands. Run them from the repo root.
 FAULT ?= random
 PY := $(shell test -x .venv/bin/python && echo .venv/bin/python || echo python3)
-WORKERS := generator ingestion etl alert
+WORKERS := generator ingestion etl carrier_api alert
 RUN := docker compose exec -T generator python
 
 .PHONY: setup up down reset inject reveal check demo eval live dashboard logs clean
@@ -54,7 +54,7 @@ dashboard:
 	$(PY) -m dashboard.server
 
 logs:
-	tail -n 20 logs/generator.log logs/ingestion.log logs/etl.log
+	tail -n 20 logs/generator.log logs/ingestion.log logs/etl.log logs/carrier_api.log
 
 # Also deletes the database. Use it if passwords in .env have changed.
 clean:

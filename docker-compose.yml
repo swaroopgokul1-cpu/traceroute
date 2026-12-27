@@ -60,6 +60,10 @@ services:
     <<: *worker
     command: ["python", "platform/etl.py"]
 
+  carrier_api:
+    <<: *worker
+    command: ["python", "platform/carrier_api.py"]
+
   alert:
     <<: *worker
     command: ["python", "platform/alert.py"]

@@ -122,7 +122,7 @@ def seed(connection):
 def write_old_logs(now, runs, scans):
     """Six hours of ordinary log lines."""
     since = now - timedelta(hours=6)
-    minute, count = since, 0
+    minute, count, delivered = since, 0, 0
     for label, hub, kind, moment, taken in scans:
         if moment < since:
             continue
@@ -130,8 +130,12 @@ def write_old_logs(now, runs, scans):
             minute += timedelta(minutes=1)
             log("generator", "INFO", f"Sent {count} scans from 10 hubs", minute)
             log("ingestion", "INFO", f"Saved {count} scans, 0 waiting", minute)
-            count = 0
+            log("carrier_api", "INFO", f"Answered {math.ceil(delivered / 5) + random.randint(0, 1)} "
+                                       "requests in the last minute, 0 refused, average "
+                                       f"{random.uniform(78, 92):.0f} ms", minute)
+            count = delivered = 0
         count += 1
+        delivered += kind == "delivered"
         if kind == "quarantined":
             log("ingestion", "WARN", quarantine_text(label, hub), taken)
     for started, finish, status, rows, error in runs:
