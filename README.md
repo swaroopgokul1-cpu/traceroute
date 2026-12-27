@@ -299,7 +299,7 @@ All parcel data is synthetic. No real customer or FedEx data is used.
 
 | Member | Contribution |
 |---|---|
-| Hrithick | Platform design and fault scenarios |
+| Hrithik | Platform design and fault scenarios |
 | Raghav | Read-only tools, SQL guard, masking and tests |
 | Jai | AI agent, prompts, verifier and evaluation |
 | Gokul | Platform implementation, integration and submission |

@@ -1,0 +1,19 @@
+# Settings for the etl service.
+# Every password and key in this folder is FAKE. They exist only to test masking.
+service: etl
+description: Turns scans into expected and actual delivery times
+run_every_seconds: 30
+lock_timeout_seconds: 5
+eta_minutes_after_out_for_delivery: 40
+timezone: UTC
+database:
+  host: db
+  port: 5432
+  name: traceroute
+  user: etl_app
+  password: "FAKE-etl-Pass-5591"
+carrier_api:
+  base_url: http://carrier_api:8080
+  timeout_ms: 2000
+  retries: 2
+  api_key: "FAKE-carrier-key-7d41c09be2"

@@ -21,7 +21,7 @@ Only touch your own folders. If you need a change in someone else's folder, mess
 | Gokul | `feature/platform-v2` | `platform/`, `Makefile`, `docker-compose.yml`, `CONTRACT.md`, `eval/ground_truth/`. Also merges everyone's work into `main` |
 | Raghav | `feature/tools-v2` | `tools/`, `tests/`, `eval/` (except `eval/ground_truth/`) |
 | Jai | `feature/agent-v2` | `agent/`, `prompts/` |
-| Hrithick | `feature/approval-ui` | `approval/`, `dashboard/` |
+| Hrithik | `feature/approval-ui` | `approval/`, `dashboard/` |
 
 - Nobody pushes to `main`. Open a Pull Request, and Gokul merges it.
 - For `requirements.txt`, `.gitignore`, `README.md` and `check_contract.py`, ask Gokul to make the change.
@@ -132,7 +132,7 @@ Run all of these from the repo root.
 |---|---|
 | `python platform/inject.py <fault>` | Gokul |
 | `python -m agent.run --alert <file> [--reviewer-comment "<text>"] [--previous <package.json>]` (the file holds one alert) | Jai |
-| `python -m approval.decide --incident <id> --decision approve\|reject\|send_back --reviewer <name> --comment "<text>"` | Hrithick |
+| `python -m approval.decide --incident <id> --decision approve\|reject\|send_back --reviewer <name> --comment "<text>"` | Hrithik |
 | `python -m eval.run` | Raghav |
 | `make up`, `make down`, `make reset`, `make inject FAULT=<name>`, `make random-incident`, `make demo`, `make dashboard`, `make eval`, `make test` | Gokul |
 

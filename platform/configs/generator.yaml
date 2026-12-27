@@ -1,0 +1,21 @@
+# Settings for the generator service.
+# Every password and key in this folder is FAKE. They exist only to test masking.
+service: generator
+description: Sends parcel scans from the ten hubs
+send_every_seconds: 2
+hub_count: 10
+payload_version: 2
+connect_timeout_seconds: 8
+timezone: UTC
+event_types:
+  - picked_up
+  - arrived
+  - departed
+  - out_for_delivery
+  - delivered
+database:
+  host: db
+  port: 5432
+  name: traceroute
+  user: generator_app
+  password: "FAKE-gen-Pass-4417"
