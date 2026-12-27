@@ -1,0 +1,16 @@
+# Settings for the ingestion service.
+# Every password and key in this folder is FAKE. They exist only to test masking.
+service: ingestion
+description: Takes waiting scans in order, checks the label and saves them
+poll_every_seconds: 2
+batch_size: 2000
+label_attempts: 3
+retry_pause_seconds: 10
+unreadable_labels: quarantine
+timezone: UTC
+database:
+  host: db
+  port: 5432
+  name: traceroute
+  user: ingestion_app
+  password: "FAKE-ing-Pass-8203"

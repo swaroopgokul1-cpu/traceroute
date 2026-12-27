@@ -1,0 +1,128 @@
+[
+  {
+    "incident_id": "INC-2026-001",
+    "date": "2026-06-04",
+    "title": "ETL runs failing after a query cleanup",
+    "symptoms": "etl_error_count rose within one run of a release. Every run failed with a division by zero error. Scans kept arriving normally.",
+    "root_cause": "A release removed the check for hubs with zero parcels, so the query divided by zero.",
+    "fix_applied": "Rolled back the etl release, then restored the check and added a test for empty hubs.",
+    "failure_class": "code_regression"
+  },
+  {
+    "incident_id": "INC-2026-002",
+    "date": "2026-06-11",
+    "title": "Scan volume low on a public holiday",
+    "symptoms": "scan_volume was about 40% below the previous day at all ten hubs. No errors in any log and on_time_rate stayed normal.",
+    "root_cause": "Fewer parcels were booked because of a public holiday.",
+    "fix_applied": "No fix needed. Added public holidays to the on-call calendar.",
+    "failure_class": "demand_change"
+  },
+  {
+    "incident_id": "INC-2026-003",
+    "date": "2026-06-19",
+    "title": "One hub silent for 50 minutes",
+    "symptoms": "No scans from JAI-09, while the other nine hubs were normal. No recent deploys.",
+    "root_cause": "A construction crew cut the fibre cable outside the hub.",
+    "fix_applied": "The hub moved to its mobile data backup, and saved scans were sent once the link returned.",
+    "failure_class": "infrastructure"
+  },
+  {
+    "incident_id": "INC-2026-004",
+    "date": "2026-06-30",
+    "title": "Ingestion falling behind every evening",
+    "symptoms": "ingestion_lag_seconds climbed to 400 at peak time and recovered by itself at night. No label errors.",
+    "root_cause": "batch_size had been lowered from 2000 to 50 while testing and was never put back.",
+    "fix_applied": "Set batch_size back to 2000 and added a review step for settings changes.",
+    "failure_class": "config_change"
+  },
+  {
+    "incident_id": "INC-2026-005",
+    "date": "2026-07-08",
+    "title": "ETL could not log in to the database",
+    "symptoms": "Every ETL run failed at once with a permission denied error. Generator and ingestion were healthy.",
+    "root_cause": "A database cleanup removed the etl user's right to update the shipments table.",
+    "fix_applied": "The database team gave the right back. No data was lost, and the next run caught up.",
+    "failure_class": "infrastructure"
+  },
+  {
+    "incident_id": "INC-2026-006",
+    "date": "2026-07-17",
+    "title": "Database disk almost full",
+    "symptoms": "All services slowed down together. Queries took seconds instead of milliseconds, with no deploy that day.",
+    "root_cause": "Old backup files had filled the database disk to 97%.",
+    "fix_applied": "Moved the backups to other storage and added a disk space alert.",
+    "failure_class": "infrastructure"
+  },
+  {
+    "incident_id": "INC-2026-007",
+    "date": "2026-07-29",
+    "title": "Delivery times missing for one partner",
+    "symptoms": "on_time_rate fell by 20 points while scan_volume stayed normal. Calls to the delivery partner returned HTTP 503.",
+    "root_cause": "The delivery partner had an unplanned outage in its own data centre.",
+    "fix_applied": "Waited for the partner to recover, then processed the missed deliveries again.",
+    "failure_class": "upstream_source"
+  },
+  {
+    "incident_id": "INC-2026-008",
+    "date": "2026-08-06",
+    "title": "Parcels counted twice at one hub",
+    "symptoms": "scan_volume for PNQ-07 was double its normal level. Each parcel had two scans less than a second apart.",
+    "root_cause": "A new scanner sent every scan again when its Wi-Fi signal was weak.",
+    "fix_applied": "Removed the repeated rows and turned off automatic resending on the scanner.",
+    "failure_class": "data_quality"
+  },
+  {
+    "incident_id": "INC-2026-009",
+    "date": "2026-08-21",
+    "title": "Alert during a planned database upgrade",
+    "symptoms": "ingestion_lag_seconds rose for 6 minutes and then returned to normal. The upgrade had been announced the day before.",
+    "root_cause": "Planned maintenance. Nothing was broken.",
+    "fix_applied": "No fix needed. Alerts are now paused during announced maintenance.",
+    "failure_class": "false_alarm"
+  },
+  {
+    "incident_id": "INC-2026-010",
+    "date": "2026-09-03",
+    "title": "Scans lost after an ingestion restart",
+    "symptoms": "About 900 scans from an 8 minute window were missing. The queue was empty after the restart and there was no lag.",
+    "root_cause": "Waiting scans were kept only in memory, so a crash wiped them.",
+    "fix_applied": "Asked the hubs to send the 8 minutes again. Waiting scans are now stored in the database.",
+    "failure_class": "data_loss"
+  },
+  {
+    "incident_id": "INC-2026-011",
+    "date": "2026-09-18",
+    "title": "Expected delivery times far too early",
+    "symptoms": "eta_ts was earlier than the last scan for many parcels. ETL runs succeeded, with no errors.",
+    "root_cause": "A release read the travel time in minutes as seconds.",
+    "fix_applied": "Rolled back the release and recalculated the wrong times.",
+    "failure_class": "code_regression"
+  },
+  {
+    "incident_id": "INC-2026-012",
+    "date": "2026-10-07",
+    "title": "Weight field arriving as text",
+    "symptoms": "ETL warnings about values it could not read, starting minutes after a hub software update.",
+    "root_cause": "The update sent weights as text with a unit, such as '2 kg', instead of a number.",
+    "fix_applied": "The hub team put back the old format. The ETL now rejects bad values with a clear message.",
+    "failure_class": "data_quality"
+  },
+  {
+    "incident_id": "INC-2026-013",
+    "date": "2026-10-26",
+    "title": "Late scans from two southern hubs",
+    "symptoms": "ingestion_lag_seconds rose only for scans from CHN-01 and COK-10. Other hubs were normal.",
+    "root_cause": "A storm slowed the network link that both hubs share, so scans arrived in late batches.",
+    "fix_applied": "Sent the traffic over a second link until the first one recovered.",
+    "failure_class": "data_delay"
+  },
+  {
+    "incident_id": "INC-2026-014",
+    "date": "2026-11-12",
+    "title": "Short dip in on-time rate",
+    "symptoms": "on_time_rate dropped to 78% for 10 minutes and recovered before anyone could investigate.",
+    "root_cause": "Not found. The logs for that period had already been deleted.",
+    "fix_applied": "Logs are now kept for 30 days.",
+    "failure_class": "unknown"
+  }
+]

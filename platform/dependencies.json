@@ -1,0 +1,8 @@
+{
+  "db": [],
+  "carrier_api": [],
+  "generator": ["db"],
+  "ingestion": ["db", "generator"],
+  "etl": ["db", "ingestion", "carrier_api"],
+  "alert": ["db", "etl"]
+}

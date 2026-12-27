@@ -1,0 +1,9 @@
+# Settings for carrier_api, the outside delivery partner that etl calls.
+# Every password and key in this folder is FAKE. They exist only to test masking.
+service: carrier_api
+description: Confirms deliveries made by the delivery partner
+owner: external partner
+port: 8080
+rate_limit_per_minute: 120
+usual_latency_ms: 80
+api_key: "FAKE-carrier-key-7d41c09be2"
