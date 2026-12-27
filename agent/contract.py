@@ -19,7 +19,9 @@ UNKNOWN = "unknown"
 SEVERITIES = ["none", "low", "medium", "high", "critical"]
 SERVICES = ["generator", "ingestion", "etl"]
 METRICS = ["on_time_rate", "scan_volume", "ingestion_lag_seconds", "etl_error_count"]
-DATA_TOOLS = ["run_sql", "read_logs", "get_metric", "get_deploy_history"]
+DATA_TOOLS = ["run_sql", "read_logs", "get_metric", "get_deploy_history",
+              # added in Level 2
+              "search_past_incidents", "read_config", "get_dependency_map", "get_service_health"]
 
 # Exact key order of diagnosis.json.
 DIAGNOSIS_FIELDS = [
@@ -115,7 +117,9 @@ def _tool(name: str, description: str, properties: dict[str, Any]) -> dict[str, 
             "input_schema": _obj(properties)}
 
 
-def build_tool_schemas(failure_classes: list[str]) -> list[dict[str, Any]]:
+def build_tool_schemas(failure_classes: list[str],
+                       available: list[str] | None = None) -> list[dict[str, Any]]:
+    """All tool schemas, leaving out data tools that the tools module does not have yet."""
     start = _text("Range start, inclusive, UTC ISO 8601, e.g. 2026-01-31T08:00:00Z")
     end = _text("Range end, exclusive, UTC ISO 8601")
     ids = _list(_STR, "Evidence IDs that support this, e.g. [\"E1\", \"E4\"]")
@@ -124,7 +128,7 @@ def build_tool_schemas(failure_classes: list[str]) -> list[dict[str, Any]]:
     start_ts = _nullable(
         _STR, "When the underlying problem began (UTC ISO 8601), or null if not established")
 
-    return [
+    schemas = [
         # ---- data tools (count towards the budget) ----
         _tool("run_sql", "Run one read-only PostgreSQL SELECT and return its rows.",
               {"query": _text("A single SELECT or WITH ... SELECT statement")}),
@@ -137,6 +141,20 @@ def build_tool_schemas(failure_classes: list[str]) -> list[dict[str, Any]]:
               {"name": {"type": "string", "enum": METRICS}, "start_ts": start, "end_ts": end}),
         _tool("get_deploy_history", "List deployments and config changes in a time range.",
               {"start_ts": start, "end_ts": end}),
+        _tool("search_past_incidents",
+              "Search records of earlier incidents by symptom. Returns hints about what to check. "
+              "A past incident never proves the cause of this one.",
+              {"query": _text("Symptoms in a few plain words"),
+               "limit": _nullable({"type": "integer"}, "Most results to return, or null for 5")}),
+        _tool("read_config", "Read the current settings of one service. Secrets are masked.",
+              {"service": _text("Service name, as in the dependency map")}),
+        _tool("get_dependency_map",
+              "List which services each service depends on. Use it to look upstream of a symptom.",
+              {"service": _nullable(_STR, "One service, or null for the whole map")}),
+        _tool("get_service_health",
+              "Get one service's error_rate, last_success_ts and latency_ms for a time range.",
+              {"service": _text("Service name, as in the dependency map"),
+               "start_ts": start, "end_ts": end}),
         # ---- recording tools (do not count) ----
         _tool("record_detection", "Finish the Detect step. Call after observing.",
               {"is_real_incident": {"type": "boolean"}, "failure_class": fclass,
@@ -169,3 +187,5 @@ def build_tool_schemas(failure_classes: list[str]) -> list[dict[str, Any]]:
                                        "evidence_id": _text("The one evidence ID that best supports this")}),
                                  "Key events in time order")}),
     ]
+    return [s for s in schemas if available is None or s["name"] not in DATA_TOOLS
+            or s["name"] in available]

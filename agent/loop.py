@@ -44,7 +44,7 @@ class Investigation:
         self.failure_classes, self.benign_classes = failure_classes, benign_classes
         # System prompt, tools and past messages must never change during a run:
         # the API rejects edits to earlier turns. Only append to self.messages.
-        self.tools = build_tool_schemas(failure_classes)
+        self.tools = build_tool_schemas(failure_classes, toolbox.available)
         alert_json = dumps(alert, indent=2).replace("<", "\\u003c")
         self.messages: list[dict[str, Any]] = [
             {"role": "user", "content": kickoff.replace("{{ALERT_JSON}}", alert_json)}]

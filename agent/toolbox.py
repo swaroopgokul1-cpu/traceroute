@@ -10,7 +10,7 @@ import importlib
 import re
 from typing import Any
 
-from .contract import dumps
+from .contract import DATA_TOOLS, dumps
 
 MAX_RESULT_CHARS = 16_000
 
@@ -56,6 +56,11 @@ class Toolbox:
             raise ToolboxError(f"Tools module '{module_name}' lacks: {', '.join(missing)}")
         self._call_tool = module.call_tool
         module.reset_evidence()
+        # The real tools list what they offer. Offer the model only those, so tools
+        # that are not merged yet are left out, and appear by themselves once they are.
+        list_schemas = getattr(module, "get_schemas", None)
+        offered = {t["name"] for t in list_schemas()} if list_schemas else set(DATA_TOOLS)
+        self.available = [n for n in DATA_TOOLS if n in offered]
         self.evidence: dict[str, dict[str, Any]] = {}
 
     def call(self, name: str, args: dict[str, Any]) -> dict[str, Any]:

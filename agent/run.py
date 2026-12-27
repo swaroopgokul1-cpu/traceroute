@@ -52,7 +52,7 @@ def main(argv: list[str] | None = None) -> int:
     try:
         from dotenv import load_dotenv
 
-        from .contract import dumps, load_prompt, parse_failure_classes, parse_ts
+        from .contract import DATA_TOOLS, dumps, load_prompt, parse_failure_classes, parse_ts
         from .llm import LLMError, create_llm
         from .loop import Investigation
         from .recorder import Recorder
@@ -76,6 +76,9 @@ def main(argv: list[str] | None = None) -> int:
     recorder = Recorder(args.out / incident_id, incident_id, alert, llm.model, llm.effort,
                         llm.sdk_version, toolbox.module_name, prompts)
     print(f"Investigating {incident_id} with {llm.model} and {toolbox.module_name} ...", flush=True)
+    waiting = [n for n in DATA_TOOLS if n not in toolbox.available]
+    if waiting:
+        print(f"Note: not merged yet, so not used: {', '.join(waiting)}")
     outcome = Investigation(incident_id, alert, toolbox, llm, recorder, prompts["system.md"],
                             prompts["kickoff.md"], classes, benign).run()
 
