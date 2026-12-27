@@ -59,4 +59,6 @@ logs:
 # Also deletes the database. Use it if passwords in .env have changed.
 clean:
 	docker compose down -v
+	@cp platform/.runtime/configs/*.yaml platform/configs/ 2>/dev/null || true
+	rm -rf platform/.runtime/configs
 	rm -f logs/*.log logs/alerts.jsonl alerts/ALT-*.json platform/.runtime/*.json eval/ground_truth/*.json

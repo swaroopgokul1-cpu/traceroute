@@ -1,4 +1,4 @@
-"""Every 30 seconds, turns ingested scans into eta_ts and delivered_ts.
+"""Every 30 seconds (run_every_seconds), turns ingested scans into eta_ts and delivered_ts.
 
 A delivery counts only after the delivery partner (carrier_api) confirms it. Parcels
 that are not confirmed yet are asked about again in the next run.
@@ -13,10 +13,9 @@ import urllib.request
 
 import psycopg
 
-from common import (EVENT_TYPES, connect, effects, log, run_forever, settings, timedelta, utcnow,
-                    wait_until_seeded)
+from common import (EVENT_TYPES, connect, effects, log, login_refused, run_forever, settings,
+                    timedelta, utcnow, wait_until_seeded)
 
-INTERVAL = 30
 MAX_REQUESTS = 60       # to the delivery partner, in one run
 
 UPDATE_SHIPMENTS = """
@@ -135,7 +134,7 @@ def run_once(connection):
     unknown = connection.execute(
         "SELECT event_type, count(*) FROM scan_events WHERE ingested_ts >= %s "
         "AND event_type <> ALL(%s) GROUP BY event_type",
-        (utcnow() - timedelta(seconds=INTERVAL), [*EVENT_TYPES, "quarantined"])).fetchall()
+        (utcnow() - timedelta(seconds=30), [*EVENT_TYPES, "quarantined"])).fetchall()
     for kind, count in unknown:
         log("etl", "WARN", f"Skipped {count} scans with unknown event_type '{kind}'")
 
@@ -143,13 +142,18 @@ def run_once(connection):
 def main():
     connection = connect()
     wait_until_seeded(connection)
-    last = utcnow()
+    last, interval = utcnow(), 30
     while True:
-        if (utcnow() - last).total_seconds() > INTERVAL * 3:
+        if (utcnow() - last).total_seconds() > interval * 3:
             time.sleep(8)       # the laptop slept: let the generator fill the gap first
         last = utcnow()
-        run_once(connection)
-        time.sleep(max(1, INTERVAL - (utcnow() - last).total_seconds()))
+        refused = login_refused("etl")
+        if refused:
+            log("etl", "ERROR", f"Run could not start: {refused}")
+        else:
+            run_once(connection)
+        interval = settings("etl")["run_every_seconds"]
+        time.sleep(max(1, interval - (utcnow() - last).total_seconds()))
 
 
 if __name__ == "__main__":

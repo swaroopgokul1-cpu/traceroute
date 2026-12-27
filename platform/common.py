@@ -2,6 +2,8 @@
 import json
 import os
 import random
+import re
+import shutil
 import time
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -17,6 +19,7 @@ RUNTIME = ROOT / "platform" / ".runtime"   # private to the platform, no agent t
 EFFECTS = RUNTIME / "effects.json"
 GROUND_TRUTH = ROOT / "eval" / "ground_truth"      # true answers, no agent tool reads it
 ANSWER = GROUND_TRUTH / "current.json"
+SAVED_CONFIGS = RUNTIME / "configs"    # the healthy settings, while a fault has changed them
 OLD_ANSWER = RUNTIME / "answer.json"   # temporary copy, until eval/ and dashboard/ use ANSWER
 
 for folder in (LOGS, ALERTS, RUNTIME, GROUND_TRUTH):
@@ -69,6 +72,33 @@ def settings(service):
     """The service's current settings, from platform/configs/<service>.yaml."""
     import yaml
     return yaml.safe_load((CONFIGS / f"{service}.yaml").read_text(encoding="utf-8"))
+
+
+def change_setting(service, key, value):
+    """Change one line in a settings file and return the old value. 'make reset' undoes it."""
+    path = CONFIGS / f"{service}.yaml"
+    text = path.read_text(encoding="utf-8")
+    line = re.search(rf"^( *{key}: )(.*)$", text, re.M)
+    SAVED_CONFIGS.mkdir(parents=True, exist_ok=True)
+    if not (SAVED_CONFIGS / path.name).exists():
+        shutil.copy(path, SAVED_CONFIGS / path.name)
+    temporary = path.with_name(path.name + ".tmp")
+    temporary.write_text(text[:line.start()] + line[1] + str(value) + text[line.end():],
+                         encoding="utf-8")
+    os.replace(temporary, path)
+    return int(line[2]) if line[2].isdigit() else line[2]
+
+
+def restore_settings():
+    for path in SAVED_CONFIGS.glob("*.yaml"):
+        shutil.copy(path, CONFIGS / path.name)
+
+
+def login_refused(service):
+    """The database's error text if this service can't log in right now, otherwise None."""
+    if effects().get("login_refused") == service:
+        user = settings(service)["database"]["user"]
+        return f'connection failed: FATAL: password authentication failed for user "{user}"'
 
 
 def make_deploy(moment, service, author, message, config_change=None):

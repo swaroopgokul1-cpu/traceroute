@@ -4,10 +4,11 @@ Removes only what the platform made. Traces, prompts and code are not touched.
 """
 import shutil
 
-from common import ALERTS, ANSWER, DEPLOYS, LOGS, RUNTIME, connect
+from common import ALERTS, ANSWER, DEPLOYS, LOGS, RUNTIME, connect, restore_settings
 
 if __name__ == "__main__":
     connect().execute("TRUNCATE scan_events, shipments, etl_runs RESTART IDENTITY")
+    restore_settings()
     shutil.rmtree(RUNTIME, ignore_errors=True)
     ANSWER.unlink(missing_ok=True)
     for name in ("generator.log", "ingestion.log", "etl.log", "carrier_api.log", "alerts.jsonl"):
