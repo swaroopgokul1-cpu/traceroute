@@ -70,13 +70,16 @@ def submit(**changes):
     return ("submit_diagnosis", {**copy.deepcopy(GOOD), **changes})
 
 
-def run_cli(api: FakeAPI, tmp_path: Path, *extra, root: Path = ROOT, alert: Path = ALERT, stub=True):
+def run_cli(api: FakeAPI, tmp_path: Path, *extra, root: Path = ROOT, alert: Path = ALERT, stub=True,
+            package=False):
     # Settings here win over .env, so tests never reach a real API.
     env = {**os.environ, "LLM_PROVIDER": "gemini" if isinstance(api, FakeGemini) else "anthropic_api",
            "ANTHROPIC_API_KEY": "test", "LLM_MODEL": "fake-model", "ANTHROPIC_BASE_URL": api.url,
            "GEMINI_API_KEY": "test", "GOOGLE_GEMINI_BASE_URL": api.url, "AGENT_EFFORT": "medium", "NO_PROXY": "127.0.0.1",
            "no_proxy": "127.0.0.1"}
     command = [sys.executable, "-m", "agent.run", "--alert", str(alert), "--out", str(tmp_path), *extra]
+    if not package:         # tests must never touch your real approvals/ folder
+        command.append("--no-package")
     done = subprocess.run(command + (["--stub"] if stub else []), cwd=root, env=env,
                           capture_output=True, text=True, timeout=120)
     folders = [p for p in tmp_path.iterdir() if p.is_dir()]

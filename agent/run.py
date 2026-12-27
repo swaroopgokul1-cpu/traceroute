@@ -41,6 +41,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--alert", required=True, type=Path, help="path to the alert JSON file")
     parser.add_argument("--stub", action="store_true", help="use fake tools (no Docker needed)")
     parser.add_argument("--out", type=Path, default=REPO_ROOT / "traces", help="output folder")
+    parser.add_argument("--no-package", action="store_true",
+                        help="for automated tests only: do not create an approval package")
     args = parser.parse_args(argv)
 
     if (REPO_ROOT / "platform" / "__init__.py").exists():
@@ -54,6 +56,7 @@ def main(argv: list[str] | None = None) -> int:
 
         from .contract import DATA_TOOLS, dumps, load_prompt, parse_failure_classes, parse_ts
         from .llm import LLMError, create_llm
+        from .handover import HandoverError, hand_over
         from .loop import Investigation
         from .recorder import Recorder
         from .report import build_report
@@ -103,8 +106,23 @@ def main(argv: list[str] | None = None) -> int:
           f"{usage['output_tokens']} out, {usage['time_taken_seconds']} s")
     print(f"Files:       {recorder.folder}")
     if outcome.llm_failed:
-        print(f"ERROR: {outcome.stop_reason}", file=sys.stderr)
+        # An unfinished run must not replace a finished package, so nothing is handed over.
+        print(f"No approval package was created, because the AI did not finish.\n"
+              f"ERROR: {outcome.stop_reason}", file=sys.stderr)
         return 3
+    if args.no_package:
+        return 0
+
+    # Last step. trace.json and usage.json are already saved and do not change after this.
+    try:
+        package, is_stub = hand_over(incident_id, result.diagnosis, outcome.recommendation,
+                                     recorder.folder, usage)
+    except HandoverError as exc:
+        print(f"ERROR: the approval package was not created: {exc}", file=sys.stderr)
+        return 4
+    print(f"Package:     {package['package_id']}, status {package['status']}"
+          + (" (made by the stub, approval/ is not merged yet)" if is_stub else ""))
+    print("STOPPED. A human must now approve, reject or send back this plan. Nothing has been changed.")
     return 0
 
 
