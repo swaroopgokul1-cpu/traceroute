@@ -18,6 +18,8 @@ PROMPTS_DIR = REPO_ROOT / "prompts"
 UNKNOWN = "unknown"
 SEVERITIES = ["none", "low", "medium", "high", "critical"]
 SERVICES = ["generator", "ingestion", "etl"]
+LOG_SERVICES = [*SERVICES, "carrier_api"]   # services that have a log
+HINT_TOOLS = {"search_past_incidents"}      # give ideas, never proof
 METRICS = ["on_time_rate", "scan_volume", "ingestion_lag_seconds", "etl_error_count"]
 DATA_TOOLS = ["run_sql", "read_logs", "get_metric", "get_deploy_history",
               # added in Level 2
@@ -118,7 +120,8 @@ def _tool(name: str, description: str, properties: dict[str, Any]) -> dict[str, 
 
 
 def build_tool_schemas(failure_classes: list[str],
-                       available: list[str] | None = None) -> list[dict[str, Any]]:
+                       available: list[str] | None = None,
+                       log_services: list[str] | None = None) -> list[dict[str, Any]]:
     """All tool schemas, leaving out data tools that the tools module does not have yet."""
     start = _text("Range start, inclusive, UTC ISO 8601, e.g. 2026-01-31T08:00:00Z")
     end = _text("Range end, exclusive, UTC ISO 8601")
@@ -133,7 +136,7 @@ def build_tool_schemas(failure_classes: list[str],
         _tool("run_sql", "Run one read-only PostgreSQL SELECT and return its rows.",
               {"query": _text("A single SELECT or WITH ... SELECT statement")}),
         _tool("read_logs", "Read log lines of one service in a time range.",
-              {"service": {"type": "string", "enum": SERVICES},
+              {"service": {"type": "string", "enum": log_services or LOG_SERVICES},
                "start_ts": start, "end_ts": end,
                "level": _nullable({"type": "string", "enum": ["INFO", "WARN", "ERROR"]},
                                   "Only this level, or null for all levels")}),

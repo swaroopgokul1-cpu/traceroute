@@ -10,7 +10,7 @@ import importlib
 import re
 from typing import Any
 
-from .contract import DATA_TOOLS, dumps
+from .contract import DATA_TOOLS, LOG_SERVICES, dumps
 
 MAX_RESULT_CHARS = 16_000
 
@@ -59,16 +59,19 @@ class Toolbox:
         # The real tools list what they offer. Offer the model only those, so tools
         # that are not merged yet are left out, and appear by themselves once they are.
         list_schemas = getattr(module, "get_schemas", None)
-        offered = {t["name"] for t in list_schemas()} if list_schemas else set(DATA_TOOLS)
+        offered = {t["name"]: t for t in list_schemas()} if list_schemas else dict.fromkeys(DATA_TOOLS, {})
         self.available = [n for n in DATA_TOOLS if n in offered]
+        log_args = offered.get("read_logs", {}).get("parameters", {}).get("properties", {})
+        self.log_services = log_args.get("service", {}).get("enum") or list(LOG_SERVICES)
         self.evidence: dict[str, dict[str, Any]] = {}
 
     def call(self, name: str, args: dict[str, Any]) -> dict[str, Any]:
         """Run a tool. Errors and empty results are evidence records too."""
-        proposed_id, note = None, None
+        proposed_id, note, suspicious = None, None, False
         try:
             envelope = self._call_tool(name, args)
             proposed_id, result = envelope["evidence_id"], envelope["result"]
+            suspicious = envelope.get("suspicious_content") is True
             failed = isinstance(result, dict) and bool(result.get("error"))
             status = "error" if failed else "ok" if result not in (None, [], {}, "") else "empty"
             result, note = shorten(result)
@@ -77,6 +80,8 @@ class Toolbox:
             status = "error"
         record = {"evidence_id": self._claim_id(proposed_id), "tool": name, "args": args,
                   "status": status, "result": result}
+        if suspicious:
+            record["suspicious_content"] = True
         if note:
             record["note"] = note
         self.evidence[record["evidence_id"]] = record

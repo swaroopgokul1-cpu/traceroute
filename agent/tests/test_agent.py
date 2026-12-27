@@ -47,7 +47,9 @@ GOOD = {
 OBSERVE = [("get_metric", {"name": "on_time_rate", "start_ts": A, "end_ts": B}),
            ("get_metric", {"name": "ingestion_lag_seconds", "start_ts": A, "end_ts": B})]
 INVESTIGATE = [("get_deploy_history", {"start_ts": A, "end_ts": B}),
-               ("read_logs", {"service": "generator", "start_ts": A, "end_ts": B, "level": None})]
+               ("read_logs", {"service": "generator", "start_ts": A, "end_ts": B, "level": None}),
+               ("get_dependency_map", {"service": None}),
+               ("get_service_health", {"service": "db", "start_ts": A, "end_ts": B})]
 
 
 def submit(**changes):
@@ -90,7 +92,7 @@ def test_full_run_writes_every_file(tmp_path, fake):
     assert diagnosis["incident_id"] == "INC-STUB-001"
     assert diagnosis["evidence_ids"] == ["E2", "E3", "E4"]
     usage = json.loads(files["usage.json"])
-    assert usage["tool_calls"] == 4 and usage["llm_calls"] == 4
+    assert usage["tool_calls"] == 6 and usage["llm_calls"] == 4
     assert usage["input_tokens"] == 4 * 160 and usage["output_tokens"] == 80
     assert usage["model_version"] == "fake-model-1"
     trace = json.loads(files["trace.json"])
@@ -112,7 +114,8 @@ def test_tool_budget_and_phase_order_are_enforced(tmp_path, fake):
     steps = [(e["name"], e["accepted"]) for e in trace["events"] if e["type"] == "step"]
     assert steps == [("submit_diagnosis", False), ("record_detection", False),
                      ("record_hypotheses", False), ("record_detection", True),
-                     ("record_hypotheses", True), ("submit_diagnosis", False), ("submit_diagnosis", True)]
+                     ("record_hypotheses", True), ("submit_diagnosis", False), ("submit_diagnosis", False),
+                     ("submit_diagnosis", True)]   # the last refusal asks for a look upstream
 
 
 def test_fake_citation_is_returned_then_corrected(tmp_path):

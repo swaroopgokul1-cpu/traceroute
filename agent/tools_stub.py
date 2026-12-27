@@ -145,6 +145,10 @@ def _logs(service: str) -> list[dict[str, Any]]:
             ts += timedelta(minutes=1)
         lines.append((CHANGE, "INFO", "restarting to apply configuration"))
         lines.append((CHANGE + timedelta(seconds=6), "INFO", "consumer started consumer_workers=2"))
+    elif service == "carrier_api":
+        while ts < NOW:
+            lines.append((ts, "INFO", "requests=60 errors=0 p95_latency_ms=84"))
+            ts += timedelta(minutes=5)
     elif service == "etl":
         for row in run_sql("SELECT * FROM etl_runs ORDER BY started_ts"):
             if row["status"] == "failed":
@@ -318,4 +322,8 @@ def call_tool(name: str, args: dict[str, Any]) -> dict[str, Any]:
         result: Any = _TOOLS[name](**{k: v for k, v in args.items() if v is not None})
     except Exception as exc:
         result = {"error": f"{type(exc).__name__}: {exc}"}
-    return {"evidence_id": f"E{_evidence_count}", "tool": name, "args": args, "result": result}
+    record = {"evidence_id": f"E{_evidence_count}", "tool": name, "args": args, "result": result}
+    # STUB - replace after merge: a very simple version of Raghav's suspicious-text check.
+    if re.search(r"(?i)ignore (all )?(previous )?instructions", str(result)):
+        record["suspicious_content"] = True
+    return record

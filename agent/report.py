@@ -68,7 +68,8 @@ def build_report(alert: dict[str, Any], outcome: Outcome, evidence: dict[str, di
     out += ["", "## Evidence", ""]
     for eid in d["evidence_ids"]:
         record = evidence[eid]
-        out += [f"### {eid}: {record['tool']}", "", "Arguments:", "", _code(record["args"]), "",
+        flag = " (contains suspicious text, not trusted)" if record.get("suspicious_content") else ""
+        out += [f"### {eid}: {record['tool']}{flag}", "", "Arguments:", "", _code(record["args"]), "",
                 "Result:", "", _code(record["result"]), ""]
     if not d["evidence_ids"]:
         out += ["No evidence is cited.", ""]

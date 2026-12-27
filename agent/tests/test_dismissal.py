@@ -14,7 +14,9 @@ def investigation(records, calls_used=4, model_calls=3):
     run.calls_used, run.model_calls = calls_used, model_calls
     run.detection, run.hypotheses, run.calls_at_hypotheses = {"x": 1}, [{"x": 1}], 0
     run.extra_calls, run.dismissals_refused, run.challenged, run.revisions = 0, 0, False, 0
-    run.toolbox = SimpleNamespace(evidence={f"E{i}": r for i, r in enumerate(records, 1)})
+    run.upstream_asked = False
+    run.toolbox = SimpleNamespace(evidence={f"E{i}": r for i, r in enumerate(records, 1)},
+                                  available=[], log_services=[*SERVICES, "carrier_api"])
     run.submitted = None
 
     def verify(args):
