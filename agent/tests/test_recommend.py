@@ -7,6 +7,10 @@ from agent.recommender import format_recommendation
 from .fake_gemini import FakeGemini
 from .test_agent import DETECT, HYPOTHESES, INVESTIGATE, OBSERVE, PLAN, RECOMMEND, run_cli, submit
 
+LOOK_AGAIN = [("submit_recommendation", {
+    **PLAN, "summary": "Investigate further: the cause is not proven", "confidence": 0,
+    "proposed_actions": [{"step": 1, "description": "Collect the missing data", "target_component": "ingestion",
+                          "change_type": "ops", "proposed_change_text": "Read the ingestion log for the last hour"}]})]
 SOLVED = [OBSERVE, [DETECT, HYPOTHESES], INVESTIGATE]
 
 
@@ -40,7 +44,7 @@ def test_it_cannot_be_submitted_early(tmp_path):
 
 def test_turns_are_kept_for_the_recommendation(tmp_path):
     """An investigation that never concludes still ends with a recommendation."""
-    with FakeGemini([*SOLVED, *[INVESTIGATE[:1]] * 6, RECOMMEND]) as api:
+    with FakeGemini([*SOLVED, *[INVESTIGATE[:1]] * 6, LOOK_AGAIN]) as api:
         done, files = run_cli(api, tmp_path)
     assert len(api.requests) == 10
     assert json.loads(files["diagnosis.json"])["confidence"] == 0

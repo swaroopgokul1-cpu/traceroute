@@ -146,7 +146,9 @@ def test_repeated_fake_citation_ends_inconclusive(tmp_path):
     with FakeAPI([OBSERVE, [DETECT, HYPOTHESES], INVESTIGATE, [bad], [bad], [bad], RECOMMEND]) as api:
         done, files = run_cli(api, tmp_path)
     diagnosis = json.loads(files["diagnosis.json"])
-    assert len(api.requests) == 7  # first attempt, two revisions, recommendation
+    assert len(api.requests) == 9  # three attempts at the diagnosis, three at the plan
+    # An unproven diagnosis must not lead to a fix, even if the model insists.
+    assert json.loads(files["recommendation.json"])["summary"].startswith("Investigate further")
     assert diagnosis["confidence"] < 0.5 and diagnosis["missing_evidence"]
     assert diagnosis["root_cause"].startswith("INCONCLUSIVE")
     assert "E99" not in diagnosis["evidence_ids"]

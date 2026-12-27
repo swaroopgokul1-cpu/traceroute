@@ -13,6 +13,7 @@ from typing import Any
 
 from .contract import DATA_TOOLS, SERVICES, UNKNOWN, build_tool_schemas, dumps, parse_ts, to_iso
 from .llm import LLMError
+from .recommendation_checker import check_recommendation
 from .recommender import fallback_recommendation, format_recommendation
 from .recorder import Recorder
 from .toolbox import Toolbox
@@ -22,7 +23,7 @@ MAX_TOOL_CALLS = 15      # data tool calls per incident
 MAX_MODEL_CALLS = 12     # model requests per incident (contract limit)
 RECOMMEND_CALLS = 3      # of those, kept back for writing the recommendation
 INVESTIGATION_CALLS = MAX_MODEL_CALLS - RECOMMEND_CALLS
-MAX_REVISIONS = 2        # times a rejected diagnosis may be corrected
+MAX_REVISIONS = 2        # times a rejected diagnosis, or a rejected plan, may be corrected
 MAX_REFUSALS = 2         # times a dismissal without the basic checks is sent back
 MAX_BAD_RESPONSES = 3    # consecutive truncated or tool-less responses
 
@@ -37,6 +38,7 @@ class Outcome:
     hypotheses: list[dict[str, Any]]
     stop_reason: str
     recommendation: dict[str, Any]
+    plan_check: dict[str, Any]
     llm_failed: bool = False
 
 
@@ -67,6 +69,8 @@ class Investigation:
         self.challenged = False
         self.map_asked = self.upstream_asked = False
         self.recommendation: dict[str, Any] | None = None
+        self.plan_revisions = 0
+        self.plan_check: dict[str, Any] = {"status": "not submitted", "problems": [], "corrected": []}
         self.recommend_after = 0     # the model call that ended the diagnosis
         self.done = False
 
@@ -117,7 +121,7 @@ class Investigation:
             bad = 0
             results = [self._handle(call) for call in calls]
             if self.done:
-                stop = "recommendation submitted"
+                stop = "recommendation submitted" if self.recommendation else "recommendation rejected by the checker"
                 break
             self.messages.append({"role": "user", "content":
                                   results + [{"type": "text", "text": self._next_instructions()}]})
@@ -125,9 +129,12 @@ class Investigation:
         if self.verification is None:
             self._verify(self._fallback(stop))
         if self.recommendation is None:
-            self.recommendation = fallback_recommendation(self.verification.diagnosis, stop)
+            problems = self.plan_check["problems"]
+            reason = "its plan was rejected by the checker" if problems else stop
+            self.recommendation = fallback_recommendation(self.verification.diagnosis, reason)
+            self.plan_check["status"] = "replaced"
         outcome = Outcome(self.verification, self.detection, self.hypotheses, stop,
-                          self.recommendation, llm_failed)
+                          self.recommendation, self.plan_check, llm_failed)
         self.recorder.finish(stop, self.verification.status)
         return outcome
 
@@ -243,7 +250,19 @@ class Investigation:
     def _recommend(self, args: dict[str, Any]) -> tuple[str, bool]:
         if self.model_calls <= self.recommend_after:
             return "Read the instructions for the recommendation first, then submit it.", True
-        self.recommendation = format_recommendation(self.incident_id, args)
+        plan, problems, corrected = check_recommendation(
+            format_recommendation(self.incident_id, args), self.verification.diagnosis, self.toolbox.evidence)
+        self.plan_check = {"status": "rejected" if problems else "passed",
+                           "problems": problems, "corrected": corrected}
+        self.recorder.event("recommendation_check", RECOMMEND, **self.plan_check)
+        if problems:
+            if self.plan_revisions >= MAX_REVISIONS or self.model_calls >= MAX_MODEL_CALLS:
+                self.done = True     # never pass on a plan that failed: run() replaces it
+                return "Rejected again. It will be replaced by a request to investigate further.", True
+            self.plan_revisions += 1
+            return ("The recommendation was rejected. Correct this and submit the whole plan again:\n- "
+                    + "\n- ".join(problems)), True
+        self.recommendation = plan
         self.done = True
         return "Recommendation recorded for human review.", False
 

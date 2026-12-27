@@ -85,7 +85,8 @@ def main(argv: list[str] | None = None) -> int:
     result, usage = outcome.verification, recorder.usage()
     recorder.write("diagnosis.json", dumps(result.diagnosis, indent=2))
     recorder.write("recommendation.json", dumps(outcome.recommendation, indent=2))
-    recorder.write("verification.json", dumps(result.summary(), indent=2))
+    recorder.write("verification.json", dumps(
+        {**result.summary(), "recommendation_check": outcome.plan_check}, indent=2))
     recorder.write("report.md", build_report(alert, outcome, toolbox.evidence, usage))
 
     d = result.diagnosis
@@ -96,6 +97,8 @@ def main(argv: list[str] | None = None) -> int:
     print(f"Suggestion:  {outcome.recommendation['summary']}")
     print(f"             ({len(outcome.recommendation['proposed_actions'])} steps for a human to review. "
           "Nothing has been changed.)")
+    check = outcome.plan_check
+    print(f"Plan check:  {check['status']}" + (f" ({'; '.join(check['problems'])})" if check["problems"] else ""))
     print(f"Usage:       {usage['tool_calls']} tool calls, {usage['input_tokens']} tokens in, "
           f"{usage['output_tokens']} out, {usage['time_taken_seconds']} s")
     print(f"Files:       {recorder.folder}")

@@ -28,13 +28,16 @@ def _code(value: Any) -> str:
     return "```text\n" + text.replace("```", "'''") + "\n```"
 
 
-def _recommendation(r: dict[str, Any]) -> list[str]:
+def _recommendation(r: dict[str, Any], check: dict[str, Any]) -> list[str]:
     impact = r["impact"]
     out = ["", "## Recommendation (for a human to decide)", "",
            "**Nothing has been changed. The steps below are suggestions only.**", "",
            f"{_inline(r['summary'])}", "",
            f"Confidence in this plan: {r['confidence']:.2f} {_cite(r['evidence_ids'])}", "",
            "### Suggested steps", ""]
+    if check["status"] == "replaced" and check["problems"]:
+        out[-2:-2] = ["The agent's own plan was rejected by the checker and is not shown. Reasons:", "",
+                      *[f"- {_inline(p)}" for p in check["problems"]], ""]
     for a in r["proposed_actions"]:
         out += [f"{a['step']}. **{_inline(a['description'])}** ({_inline(a['change_type'])}, "
                 f"{_inline(a['target_component'])})", "", _code(a["proposed_change_text"]), ""]
@@ -88,7 +91,7 @@ def build_report(alert: dict[str, Any], outcome: Outcome, evidence: dict[str, di
         out += [f"- {_inline(r['claim'] or '(empty)')} (cited: {_inline(', '.join(map(str, r['cited'])) or 'nothing')})"
                 for r in v.rejected_claims]
 
-    out += _recommendation(outcome.recommendation)
+    out += _recommendation(outcome.recommendation, outcome.plan_check)
 
     out += ["", "## Evidence", ""]
     for eid in d["evidence_ids"]:

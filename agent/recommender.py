@@ -60,8 +60,8 @@ def fallback_recommendation(diagnosis: dict[str, Any], reason: str) -> dict[str,
     component = diagnosis["affected_component"]
     needed = diagnosis["missing_evidence"] or ["A completed recommendation from the agent."]
     return format_recommendation(diagnosis["incident_id"], {
-        "summary": f"{INVESTIGATE_FURTHER}. The agent did not finish a recommendation: {reason}. "
-                   "No fix is proposed.",
+        "summary": f"{INVESTIGATE_FURTHER}. No fix is proposed, because the agent did not produce an "
+                   f"acceptable plan ({reason}).",
         "proposed_actions": [{"description": f"Collect: {item}", "target_component": component,
                               "change_type": "ops",
                               "proposed_change_text": "No change. This is a read-only check."}
