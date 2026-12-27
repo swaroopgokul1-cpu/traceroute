@@ -6,7 +6,7 @@ normally tried 3 times (label_attempts) and then quarantined (event_type becomes
 import re
 import time
 
-from common import (connect, log, login_refused, run_forever, settings, timedelta, utcnow,
+from common import (connect, effects, log, login_refused, run_forever, settings, timedelta, utcnow,
                     wait_until_seeded)
 
 TICK = 1
@@ -21,6 +21,12 @@ def waiting(connection, limit):
 
 
 def save(connection, ids):
+    disk_ms = effects().get("disk_ms")
+    if ids and disk_ms:
+        time.sleep(len(ids) * disk_ms / 1000)
+        log("ingestion", "WARN", f"Slow database write: saving {len(ids)} scans took "
+                                 f"{len(ids) * disk_ms / 1000:.1f}s. Average disk wait {disk_ms} ms, "
+                                 "usually 4 ms")
     if ids:
         connection.execute("UPDATE scan_events SET ingested_ts = clock_timestamp() "
                            "WHERE event_id = ANY(%s)", (ids,))
@@ -47,14 +53,14 @@ def retry_slowly(connection, event_id, label, hub):
             "SELECT count(*), extract(epoch FROM clock_timestamp() - min(event_ts)) "
             "FROM scan_events WHERE ingested_ts IS NULL").fetchone()
         log("ingestion", "WARN",
-            f"Label {label} from hub {hub} unreadable, attempt {attempt} of {attempts_allowed()}, "
+            f"Label {label or '(empty)'} from hub {hub} unreadable, attempt {attempt} of {attempts_allowed()}, "
             f"retrying in {pause}s. {count} scans waiting, oldest {float(oldest or 0):.0f}s")
         time.sleep(pause)
         others = [row[0] for row in waiting(connection, 20)
                   if row[0] != event_id and LABEL.fullmatch(row[1])]
         saved += save(connection, others[:1])
     quarantine(connection, event_id)
-    log("ingestion", "WARN", f"Label {label} from hub {hub} unreadable after {attempt} attempts, "
+    log("ingestion", "WARN", f"Label {label or '(empty)'} from hub {hub} unreadable after {attempt} attempts, "
                              "moved to quarantine")
     return saved
 
@@ -62,7 +68,10 @@ def retry_slowly(connection, event_id, label, hub):
 def poll(connection):
     """Take the next batch of waiting scans. Returns how many were saved."""
     good, saved = [], 0
-    for event_id, label, hub in waiting(connection, settings("ingestion")["batch_size"]):
+    size = settings("ingestion")["batch_size"]
+    if effects().get("disk_ms"):
+        size = min(size, 10)                # short batches, so the log keeps moving
+    for event_id, label, hub in waiting(connection, size):
         if LABEL.fullmatch(label):
             good.append(event_id)
             continue
@@ -73,7 +82,7 @@ def poll(connection):
             saved += retry_slowly(connection, event_id, label, hub)
             break                           # the queue has changed, so read it again
         quarantine(connection, event_id)
-        log("ingestion", "WARN", f"Label {label} from hub {hub} unreadable after "
+        log("ingestion", "WARN", f"Label {label or '(empty)'} from hub {hub} unreadable after "
                                  f"{allowed} attempts, moved to quarantine")
     return saved + save(connection, good)
 

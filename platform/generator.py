@@ -176,7 +176,16 @@ def as_sent(scan, active):
                 and moment < parse(active["sorting_paused_until"]):
             return None
         kind = active.get("event_codes", {}).get(kind, kind)
+        if random.random() < active.get("blank_labels", 0):
+            label = ""
     return label, hub, kind, moment
+
+
+def copies(scan, active):
+    """How many times the scan arrives. Normally once."""
+    if active and scan[3] >= parse(active["from"]) and active.get("copies_hub", scan[1]) == scan[1]:
+        return active.get("copies", 1)
+    return 1
 
 
 class HubReports:
@@ -253,7 +262,7 @@ def main():
         while upcoming and upcoming[0][0] <= now:
             row = as_sent(heapq.heappop(upcoming), active)
             if row:
-                rows.append(row)
+                rows += [row] * copies(row, active)
 
         # After the laptop sleeps, fill the gap as if the network had kept running.
         # The first pass does the same for the time spent starting up.

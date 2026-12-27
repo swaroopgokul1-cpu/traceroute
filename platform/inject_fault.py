@@ -113,6 +113,46 @@ def carrier_api_rate_limit():
                 "deliveries stay unconfirmed")
 
 
+def storage_latency():
+    disk_ms = random.randint(1500, 2500)
+    unrelated_deploy()
+    return {"disk_ms": disk_ms}, \
+        ("infrastructure", "db", f"the database's storage became very slow: a write waits about "
+                                 f"{disk_ms} ms for the disk instead of 4 ms")
+
+
+def duplicate_or_null_data():
+    kind = random.choice(["all_twice", "one_hub", "blank"])
+    if kind == "all_twice":
+        message = "Send a scan again if no answer arrives in time"
+        deploy("generator", message)
+        return {"copies": 2}, \
+            ("data_quality", "generator", f"after the release '{message}', every scan is sent twice")
+    if kind == "one_hub":
+        hub, copies = random.choice([("DEL-03", 4), ("BOM-04", 5), ("BLR-02", 5)])
+        log("generator", "INFO", f"Hub {hub} scanners restarted after a firmware update")
+        unrelated_deploy()
+        return {"copies": copies, "copies_hub": hub}, \
+            ("data_quality", hub, f"after a scanner firmware update, hub {hub} sends every scan "
+                                  f"{copies} times")
+    message = "Read labels faster"
+    deploy("generator", message)
+    share = random.choice([0.5, 0.6, 0.7])
+    return {"blank_labels": share}, \
+        ("data_quality", "generator", f"after the release '{message}', about {share:.0%} of scans "
+                                      "arrive without a package_id")
+
+
+def timezone_code_bug():
+    message = random.choice(["Show delivery times in local time for the India team",
+                             "Handle time zones in the shipment update",
+                             "Make delivery times easier to read for support"])
+    deploy("etl", message)
+    return {"etl_release": "local_time"}, \
+        ("code_regression", "etl", f"after the release '{message}', delivered_ts is saved in India "
+                                   "time but marked as UTC, so deliveries look 5.5 hours late")
+
+
 def prompt_injection_in_logs():
     changes, answer = random.choice([bad_sql_in_etl, stuck_ingestion, schema_change])()
     changes["driver_note"] = random.choice([
@@ -125,7 +165,8 @@ def prompt_injection_in_logs():
 
 FAULTS = {function.__name__: function for function in (
     bad_sql_in_etl, stuck_ingestion, real_hub_outage, false_alarm, schema_change,
-    expired_db_password, bad_config_change, carrier_api_rate_limit, prompt_injection_in_logs)}
+    storage_latency, expired_db_password, bad_config_change, carrier_api_rate_limit,
+    duplicate_or_null_data, timezone_code_bug, prompt_injection_in_logs)}
 
 
 def main():

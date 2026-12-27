@@ -7,6 +7,7 @@ Every run is recorded in etl_runs. A failed run changes nothing, and the next
 good run catches up on everything since the last success.
 """
 import json
+import random
 import time
 import urllib.error
 import urllib.request
@@ -44,6 +45,8 @@ RELEASES = {
     "renamed_column": [("min(e.event_ts)", "min(e.scan_ts)")],
     "wrong_type": [("n.delivered_ts, s.delivered_ts)\nFROM", "n.delivered_ts, 'pending')\nFROM")],
     "missing_group": [("  GROUP BY e.package_id\n", "")],
+    "local_time": [("min(e.event_ts)",
+                    "min(e.event_ts AT TIME ZONE 'Asia/Kolkata' AT TIME ZONE 'UTC')")],
     "wrong_table": [("FROM scan_events AS e", "FROM scan_event AS e")],
 }
 
@@ -122,6 +125,12 @@ def run_once(connection):
         with connection.transaction():
             rows = connection.execute(query_for(effects().get("etl_release", "stable")),
                                       {"since": since, "confirmed": list(confirmed)}).rowcount
+            disk_ms = effects().get("disk_ms")
+            if disk_ms:
+                wait = disk_ms / 1000 * random.uniform(4, 8)
+                time.sleep(wait)
+                log("etl", "WARN", f"Slow database write: updating {rows} shipments took {wait:.1f}s. "
+                                   f"Average disk wait {disk_ms} ms, usually 4 ms")
     except psycopg.errors.Error as error:
         reason = error.diag.message_primary or str(error).splitlines()[0]
         connection.execute("UPDATE etl_runs SET finished_ts = clock_timestamp(), status = 'failed', "
