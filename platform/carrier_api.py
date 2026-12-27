@@ -58,16 +58,17 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply(400, {"error": "Bad Request"})
         with lock:
             refused = refusal(self.headers.get("X-Api-Key"))
-            totals["refused" if refused else "answered"] += 1
+            totals["refused"] += bool(refused)
         if refused:
             status, title, reason = refused
             log("carrier_api", "WARN", f"Refused a request from etl: HTTP {status} {title}, {reason}")
             return self.reply(status, {"error": title})
         usual = settings("carrier_api")["usual_latency_ms"]
         time.sleep(usual * random.uniform(0.7, 1.4) / 1000)
-        self.reply(200, {"confirmed": parcels})
-        with lock:
+        with lock:                    # counted together, so the average is always right
+            totals["answered"] += 1
             totals["ms"] += (time.monotonic() - started) * 1000
+        self.reply(200, {"confirmed": parcels})
 
     def log_message(self, *args):
         """Keep the default web server messages out of the container output."""
