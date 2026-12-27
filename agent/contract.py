@@ -131,7 +131,8 @@ def _tool(name: str, description: str, properties: dict[str, Any]) -> dict[str, 
 
 def build_tool_schemas(failure_classes: list[str],
                        available: list[str] | None = None,
-                       log_services: list[str] | None = None) -> list[dict[str, Any]]:
+                       log_services: list[str] | None = None,
+                       is_rerun: bool = False) -> list[dict[str, Any]]:
     """All tool schemas, leaving out data tools that the tools module does not have yet."""
     start = _text("Range start, inclusive, UTC ISO 8601, e.g. 2026-01-31T08:00:00Z")
     end = _text("Range end, exclusive, UTC ISO 8601")
@@ -229,5 +230,10 @@ def build_tool_schemas(failure_classes: list[str],
                "confidence": {"type": "number", "description": "0 to 1: how sure you are that this plan works"},
                "evidence_ids": _list(_STR, "Evidence IDs that support this plan")}),
     ]
+    if is_rerun:        # only after a human sent the first answer back
+        plan = schemas[-1]["input_schema"]
+        plan["properties"]["response_to_reviewer"] = _text(
+            "Answer the reviewer: what you checked, what you found, what changed or did not")
+        plan["required"].append("response_to_reviewer")
     return [s for s in schemas if available is None or s["name"] not in DATA_TOOLS
             or s["name"] in available]

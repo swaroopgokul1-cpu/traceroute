@@ -39,23 +39,26 @@ class Outcome:
     stop_reason: str
     recommendation: dict[str, Any]
     plan_check: dict[str, Any]
+    response_to_reviewer: str
     llm_failed: bool = False
 
 
 class Investigation:
     def __init__(self, incident_id: str, alert: dict[str, Any], toolbox: Toolbox, llm: Any,
                  recorder: Recorder, system_prompt: str, kickoff: str, recommend_prompt: str,
-                 failure_classes: list[str], benign_classes: set[str]):
+                 failure_classes: list[str], benign_classes: set[str], rerun_prompt: str = ""):
         self.incident_id, self.alert = incident_id, alert
         self.toolbox, self.llm, self.recorder = toolbox, llm, recorder
         self.system_prompt, self.recommend_prompt = system_prompt, recommend_prompt
         self.failure_classes, self.benign_classes = failure_classes, benign_classes
         # System prompt, tools and past messages must never change during a run:
         # the API rejects edits to earlier turns. Only append to self.messages.
-        self.tools = build_tool_schemas(failure_classes, toolbox.available, toolbox.log_services)
+        self.tools = build_tool_schemas(failure_classes, toolbox.available, toolbox.log_services,
+                                        is_rerun=bool(rerun_prompt))
         alert_json = dumps(alert, indent=2).replace("<", "\\u003c")
         self.messages: list[dict[str, Any]] = [
-            {"role": "user", "content": kickoff.replace("{{ALERT_JSON}}", alert_json)}]
+            {"role": "user", "content": kickoff.replace("{{ALERT_JSON}}", alert_json) + rerun_prompt}]
+        self.is_rerun, self.response_to_reviewer = bool(rerun_prompt), ""
         self.phase = OBSERVE
         self.calls_used = 0
         self.model_calls = 0
@@ -133,8 +136,9 @@ class Investigation:
             reason = "its plan was rejected by the checker" if problems else stop
             self.recommendation = fallback_recommendation(self.verification.diagnosis, reason)
             self.plan_check["status"] = "replaced"
+            self.response_to_reviewer = "The agent looked again, but did not produce an acceptable plan."
         outcome = Outcome(self.verification, self.detection, self.hypotheses, stop,
-                          self.recommendation, self.plan_check, llm_failed)
+                          self.recommendation, self.plan_check, self.response_to_reviewer, llm_failed)
         self.recorder.finish(stop, self.verification.status)
         return outcome
 
@@ -252,6 +256,10 @@ class Investigation:
             return "Read the instructions for the recommendation first, then submit it.", True
         plan, problems, corrected = check_recommendation(
             format_recommendation(self.incident_id, args), self.verification.diagnosis, self.toolbox.evidence)
+        if self.is_rerun:
+            self.response_to_reviewer = str(args.get("response_to_reviewer") or "").strip()
+            if not self.response_to_reviewer:
+                problems.append("response_to_reviewer is empty. Answer the reviewer's comment.")
         self.plan_check = {"status": "rejected" if problems else "passed",
                            "problems": problems, "corrected": corrected}
         self.recorder.event("recommendation_check", RECOMMEND, **self.plan_check)

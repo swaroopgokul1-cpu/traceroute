@@ -55,7 +55,7 @@ def _recommendation(r: dict[str, Any], check: dict[str, Any]) -> list[str]:
 
 
 def build_report(alert: dict[str, Any], outcome: Outcome, evidence: dict[str, dict[str, Any]],
-                 usage: dict[str, Any]) -> str:
+                 usage: dict[str, Any], changes: dict[str, Any] | None = None) -> str:
     v, d = outcome.verification, outcome.verification.diagnosis
     verdict = "Real incident" if d["is_real_incident"] else "Not an incident"
     out = [f"# Incident report: {_inline(d['incident_id'])}", "",
@@ -67,6 +67,13 @@ def build_report(alert: dict[str, Any], outcome: Outcome, evidence: dict[str, di
             ("Affected component", d["affected_component"]),
             ("Problem began", d["incident_start_ts"] or "not established")]:
         out.append(f"| {label} | {_inline(value)} |")
+
+    if changes:
+        out += ["", "## What changed after human review", "",
+                f"**The reviewer said:** {_inline(changes['reviewer_comment'])}", "",
+                f"**The agent answers:** {_inline(changes['response_to_reviewer'])}", ""]
+        out += [f"- {_inline(c['field'])}: {_inline(c['before'])} → {_inline(c['after'])}"
+                for c in changes["differences"]] or ["Nothing in the conclusion or the plan changed."]
 
     out += ["", "## Root cause", "", f"{_inline(d['root_cause'])}"]
     if v.reasons:

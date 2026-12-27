@@ -10,12 +10,13 @@ from typing import Any
 
 from .contract import dumps, to_iso
 
-OUTPUT_FILES = ["trace.json", "usage.json", "diagnosis.json", "recommendation.json", "verification.json", "report.md"]
+OUTPUT_FILES = ["trace.json", "usage.json", "diagnosis.json", "recommendation.json", "changes.json", "verification.json", "report.md"]
 
 
 class Recorder:
     def __init__(self, folder: Path, incident_id: str, alert: dict[str, Any], model: str,
-                 effort: str | None, sdk_version: str, tools_module: str, prompts: dict[str, str]):
+                 effort: str | None, sdk_version: str, tools_module: str, prompts: dict[str, str],
+                 rerun: dict[str, Any] | None = None):
         folder.mkdir(parents=True, exist_ok=True)
         for name in OUTPUT_FILES:  # never mix files from two runs
             (folder / name).unlink(missing_ok=True)
@@ -32,6 +33,8 @@ class Recorder:
             "model": model, "effort": effort or "model default", "tools_module": tools_module,
             "prompt_version": digest[:12], "sdk_version": sdk_version,
         }
+        if rerun:
+            self.meta["rerun"] = rerun
         self.trace: dict[str, Any] = {**self.meta, "alert": alert, "prompts": prompts, "events": []}
         self.save()
 
@@ -81,6 +84,7 @@ class Recorder:
             "tool_calls": sum(self._calls.values()),
             "tool_calls_by_name": dict(sorted(self._calls.items())),
             "time_taken_seconds": round(time.monotonic() - self._t0, 2),
+            **({"rerun": self.meta["rerun"]} if "rerun" in self.meta else {}),
             **self._finished,
         }
 
