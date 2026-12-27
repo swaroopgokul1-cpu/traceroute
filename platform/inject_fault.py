@@ -5,14 +5,15 @@
     python platform/inject_fault.py --reveal        (shows what was broken)
 
 Details such as the hub and the release are picked at random every time.
-Fault names are kept in platform/.runtime/, which no agent tool can read.
+The true answer is saved in eval/ground_truth/, which no agent tool can read.
 Uses only the standard library, so it also runs outside Docker.
 """
 import json
 import random
 import sys
 
-from common import ANSWER, EFFECTS, add_deploy, iso, make_deploy, timedelta, utcnow, write_json
+from common import (ANSWER, EFFECTS, OLD_ANSWER, add_deploy, iso, make_deploy, timedelta, utcnow,
+                    write_json)
 
 AUTHORS = ("Asha R", "Vikram S", "Meera K", "Dev P")
 
@@ -104,9 +105,11 @@ def main():
     now = utcnow()
     changes, (kind, component, cause) = FAULTS[name]()
     changes["from"] = iso(now + timedelta(seconds=random.randint(3, 10)))
-    write_json(ANSWER, {"fault": name, "is_real_incident": name != "false_alarm",
-                        "failure_class": kind, "affected_component": component,
-                        "cause": cause, "start_ts": changes["from"]})
+    answer = {"fault": name, "is_real_incident": name != "false_alarm",
+              "failure_class": kind, "affected_component": component,
+              "cause": cause, "start_ts": changes["from"]}
+    write_json(ANSWER, answer)
+    write_json(OLD_ANSWER, answer)
     write_json(EFFECTS, changes)
     shown = "A secret fault" if choice == "random" else name
     print(f"{shown} is now active. Expect an alert in about 2 to 8 minutes.")

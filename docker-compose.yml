@@ -23,6 +23,7 @@ x-worker: &worker
     - ./platform:/app/platform
     - ./logs:/app/logs
     - ./alerts:/app/alerts
+    - ./eval/ground_truth:/app/eval/ground_truth
 
 services:
   db:

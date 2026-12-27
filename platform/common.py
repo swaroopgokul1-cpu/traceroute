@@ -14,9 +14,11 @@ ALERTS = ROOT / "alerts"
 DEPLOYS = ROOT / "platform" / "deploys.json"
 RUNTIME = ROOT / "platform" / ".runtime"   # private to the platform, no agent tool reads it
 EFFECTS = RUNTIME / "effects.json"
-ANSWER = RUNTIME / "answer.json"
+GROUND_TRUTH = ROOT / "eval" / "ground_truth"      # true answers, no agent tool reads it
+ANSWER = GROUND_TRUTH / "current.json"
+OLD_ANSWER = RUNTIME / "answer.json"   # temporary copy, until eval/ and dashboard/ use ANSWER
 
-for folder in (LOGS, ALERTS, RUNTIME):
+for folder in (LOGS, ALERTS, RUNTIME, GROUND_TRUTH):
     folder.mkdir(parents=True, exist_ok=True)
 
 # hub: share of all parcels
