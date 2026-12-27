@@ -1,0 +1,29 @@
+[
+  {
+    "incident_id": "INC-TEST-001",
+    "date": "2026-06-01",
+    "title": "ETL runs failing after a release",
+    "symptoms": "Every etl run failed with a division by zero error.",
+    "root_cause": "A release removed a check. Reported by asha@example.com.",
+    "fix_applied": "Rolled back the etl release.",
+    "failure_class": "code_regression"
+  },
+  {
+    "incident_id": "INC-TEST-002",
+    "date": "2026-06-10",
+    "title": "ETL could not log in to the database",
+    "symptoms": "Every etl run failed with a permission denied error.",
+    "root_cause": "A cleanup removed a database right.",
+    "fix_applied": "Gave the right back.",
+    "failure_class": "infrastructure"
+  },
+  {
+    "incident_id": "INC-TEST-003",
+    "date": "2026-06-20",
+    "title": "One hub silent",
+    "symptoms": "No scans from one hub.",
+    "root_cause": "A fibre cable was cut.",
+    "fix_applied": "Moved to mobile data.",
+    "failure_class": "infrastructure"
+  }
+]
