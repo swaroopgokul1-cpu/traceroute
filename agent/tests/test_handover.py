@@ -74,8 +74,9 @@ def test_the_real_builder_is_used_once_it_is_merged(project):
 
 
 def test_the_agent_has_no_way_to_apply_or_approve_anything():
+    """approval/tests/test_gate.py also checks that agent/ never reaches the decision code."""
     for path in (ROOT / "agent").glob("*.py"):
         text = path.read_text(encoding="utf-8")
-        for word in ("subprocess", "os.system", "exec(", "eval(", "approval.decide", "approval import decide"):
+        for word in ("subprocess", "os.system", "exec(", "eval("):
             assert word not in text, f"{path.name} contains {word}"
         assert not re.search(r"""["']approved["']""", text), path.name
