@@ -8,7 +8,7 @@ Team **Dark Shadows** · IITM FedEx SMART Center Hackathon, Shaastra 2027, Level
 |---|---|
 | Demo video | TODO link |
 | Presentation | TODO link |
-| Design document | TODO link |
+| Design document | [`docs/DESIGN.pdf`](docs/DESIGN.pdf) |
 | Approval packages and reasoning traces | [`submission/`](submission/) |
 | Usage declaration | [`submission/USAGE_DECLARATION.md`](submission/USAGE_DECLARATION.md) |
 
@@ -99,7 +99,15 @@ make up
 
 Open `.env` and paste your key after `GEMINI_API_KEY=`.
 
-**On the page:** run `make dashboard` and open <http://localhost:8501>. Use the **Live demo** buttons in the sidebar to break something at random, run the agent, and review its plan.
+**On the page:** run `make dashboard` and open <http://localhost:8501>. Under **Try it live**, the page takes you through five steps and always shows the next button:
+
+1. **Break:** click **Inject random incident**. The page doesn't tell you what broke.
+2. **Alert:** wait 2 to 8 minutes for monitoring to notice.
+3. **Investigate:** click **Run agent** and watch its steps appear.
+4. **Decide:** click **Review and decide**, read the plan, then approve, reject or send it back.
+5. **Repair:** click **Repair practice system** before you start again.
+
+![The TraceRoute page, with the five steps and the first button](docs/dashboard.png)
 
 **In the terminal:**
 
@@ -117,14 +125,14 @@ This resets the platform, breaks something secret, waits for the alert and runs 
 | `make inject FAULT=<name>` | Break one thing |
 | `make reveal` | Show what was really broken |
 | `make reset` | Return to a healthy platform |
-| `make dashboard` | The approval page. Keep it open in a second Terminal window |
+| `make dashboard` | The page for trying it live and deciding on plans. Keep it open in a second Terminal window |
 | `make test` | Run all automatic tests |
 | `make check` | Platform health check |
 | `make down` | Stop everything |
 
 ### Decide on a plan
 
-Use the buttons on the page, or the terminal:
+Open an incident on the page and use **Your decision**, or use the terminal:
 
 ```bash
 .venv/bin/python -m approval.decide --incident <incident_id> --decision approve --reviewer <your name> --comment "<text>"
@@ -146,7 +154,7 @@ docker compose up -d
 docker compose exec -T generator python platform/check.py --wait
 ```
 
-**On the page:** run `.venv\Scripts\python -m dashboard`, open <http://localhost:8501> and use the **Live demo** buttons.
+**On the page:** run `.venv\Scripts\python -m dashboard`, open <http://localhost:8501> and follow the five steps under **Try it live**.
 
 **In the terminal:** break something and investigate it, using the alert path that the second command prints:
 
@@ -269,9 +277,10 @@ traceroute/
 ├── agent/         Agent loop, checkers, AI clients
 ├── prompts/       The four prompts
 ├── approval/      Approval packages and human decisions
-├── dashboard/     Approval page with live demo buttons
+├── dashboard/     The page: try it live, read plans and decide
 ├── eval/          Scoring and results
 ├── tests/         Safety and tool tests
+├── docs/          Design document
 ├── submission/    Real approval packages, reasoning traces, usage declaration
 ├── alerts/ logs/ traces/ approvals/    Made while running (not committed)
 ├── CONTRACT.md    Shared formats and rules
