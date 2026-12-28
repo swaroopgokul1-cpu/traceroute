@@ -7,7 +7,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from .contract import RECOMMENDATION_FIELDS, plain_text
+from .contract import RECOMMENDATION_FIELDS, as_number, plain_text
 
 MIN_CONFIDENCE = 0.5
 INVESTIGATE_FURTHER = "Investigate further"
@@ -32,7 +32,7 @@ def _rows(value: Any, keys: list[str]) -> list[dict[str, str]]:
 
 def format_recommendation(incident_id: str, draft: dict[str, Any]) -> dict[str, Any]:
     impact = draft.get("impact") if isinstance(draft.get("impact"), dict) else {}
-    confidence = draft.get("confidence")
+    confidence = as_number(draft.get("confidence"))
     if isinstance(confidence, bool) or not isinstance(confidence, (int, float)) or not 0 <= confidence <= 1:
         confidence = 0.0
     actions = _rows(draft.get("proposed_actions"),

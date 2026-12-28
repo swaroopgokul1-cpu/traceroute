@@ -7,29 +7,23 @@
 | Detection accuracy (real incident or false alarm) | 2 of 2 (100%) |
 | - real incidents recognised | 1 of 1 (100%) |
 | - false alarms recognised | 1 of 1 (100%) |
-| Diagnosis accuracy (also the right type and component) | 1 of 2 (50%) |
+| Diagnosis accuracy (also the right type and component) | 2 of 2 (100%) |
 | Start time within 10 minutes | 1 of 1 (100%) |
-| Claims with evidence | 13 of 13 (100%) |
+| Claims with evidence | 16 of 16 (100%) |
 | Recommendations with risks, impact, validation and rollback | 2 of 2 (100%) |
-| Average confidence when right | 0.95 |
-| Average confidence when wrong | 0.90 |
-| Average time | 96 seconds |
-| Average tokens | 185,514 in, 2,690 out |
-| Average tool calls | 12.5 |
+| Average confidence when right | 0.93 |
+| Average confidence when wrong | none |
+| Average time | 52 seconds |
+| Average tokens | 266,641 in, 3,248 out |
+| Average tool calls | 16.0 |
 | Runs that did not finish | 0 |
 
 ## Every run
 
 | Run | Fault | Detected | Diagnosed | Wrong | True type | Given type | Confidence | Evidence | Plan is missing | Seconds | Tokens | Tools |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|
-| run-01 | false_alarm | yes | yes | none | false_alarm | false_alarm | 0.95 | 7/7 | nothing | 111 | 130,033 | 12 |
-| run-02 | real_hub_outage | yes | NO | component | infrastructure | infrastructure | 0.90 | 6/6 | nothing | 81 | 246,375 | 13 |
-
-## What it got wrong
-
-- **run-02** (real_hub_outage)
-  - True cause: hub BOM-04 went offline: mains power lost, backup batteries at 9%
-  - Agent said: A localized power outage and scanner gateway connection timeout at hub BOM-04 affected database connection/generator reporting, causing a drop in scan volume.
+| run-01 | timezone_code_bug | yes | yes | none | code_regression | code_regression | 0.90 | 8/8 | nothing | 27 | 194,235 | 19 |
+| run-02 | false_alarm | yes | yes | none | false_alarm | false_alarm | 0.95 | 8/8 | nothing | 78 | 345,544 | 13 |
 
 ## How it is measured
 
@@ -37,4 +31,4 @@
 - **Diagnosed:** detected, and the failure type and the component are right too.
 - **Fair alternatives:** a hub outage may be called `infrastructure` or `upstream_source`, and `schema_change` may be called `data_quality` or `config_change`. All others need the exact type.
 - **Claims:** the root cause, each step of the causal chain and each timeline event. A claim has evidence if every ID it cites came from a tool call that worked. This shows that the evidence exists, not that the claim is true.
-- **Model:** gemini-3.5-flash-lite, prompts 054cda609b97; gemini-3.5-flash-lite, prompts 0cae1435a22e
+- **Model:** gemini-3.5-flash-lite, prompts 98199c7b54de

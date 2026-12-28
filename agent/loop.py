@@ -71,6 +71,8 @@ class Investigation:
         self.extra_calls = 0         # granted only for checks a dismissal still needs
         self.dismissals_refused = 0
         self.challenged = False
+        self.known_at_challenge = 0  # how many results there were when it was challenged
+        self.turn_limit = INVESTIGATION_CALLS    # raised only to finish checking a dismissal
         self.map_asked = self.upstream_asked = False
         self.recommendation: dict[str, Any] | None = None
         self.plan_revisions = 0
@@ -242,8 +244,8 @@ class Investigation:
         objection = self._object_to_dismissal(args) or self._object_to_unchecked_upstream(args)
         if objection:
             return objection, True
-        unchecked = self._unchecked_before_dismissal(args)
-        if unchecked:       # no turns left to look: never report this as certain
+        unchecked = self._untested_dismissal(args)
+        if unchecked:       # not looked at, or no turns left to look: never report this as certain
             args = {**args, "confidence": 0.3, "missing_evidence":
                     [*(args.get("missing_evidence") or []), *(f"Not done: {u}" for u in unchecked)]}
         self.phase = DIAGNOSE
@@ -296,11 +298,13 @@ class Investigation:
         """Push back when the agent wants to call an alert harmless.
 
         Missing a real incident is worse than a few more queries, so this is enforced
-        here and not left to the prompt. First the basic checks must be done, with extra
-        tool calls if the budget is spent. Then the dismissal is challenged once.
+        here and not left to the prompt. First the basic checks must be done. Then the
+        dismissal is challenged once, and the answer needs a new query. Both get extra tool
+        calls and turns if the budget is spent. One turn is always left for the recommendation.
         """
-        if not self._dismisses(args) or INVESTIGATION_CALLS - self.model_calls < 2:
+        if not self._dismisses(args) or self.model_calls + 2 > MAX_MODEL_CALLS - 1:
             return None
+        self.turn_limit = max(self.turn_limit, self.model_calls + 2)
         unchecked = self._unchecked_before_dismissal(args)
         if unchecked and self.dismissals_refused < MAX_REFUSALS:
             self.dismissals_refused += 1
@@ -310,10 +314,14 @@ class Investigation:
                       "if the evidence calls for it.")
         if self.challenged or unchecked:
             return None
-        self.challenged = True
+        self.challenged, self.known_at_challenge = True, len(self.toolbox.evidence)
         self._allow_extra_calls(2)
         return ("Every dismissal is challenged once. " + self._recent_changes() +
-                "Look again at the evidence you already have. Did any value, type, code or source "
+                "Now test your explanation on the rows themselves, with a new run_sql query: take rows "
+                "that make the alerting value abnormal, show the columns it is calculated from, and "
+                "compare them with their source records and with rows from before the problem. Incomplete "
+                "data has missing values. Values that are present but late or wrong are not incomplete. "
+                "Did any value, type, code or source "
                 "appear, vanish or change its count at about the time the problem began? Something "
                 "present only after a change points to a fault, even when every job reports success. "
                 "'Random variation' is a valid reason only if a gap this large also occurs in the "
@@ -329,7 +337,7 @@ class Investigation:
         """
         if (self._dismisses(args) or self.upstream_asked
                 or "get_dependency_map" not in self.toolbox.available
-                or INVESTIGATION_CALLS - self.model_calls < 2):
+                or self.turn_limit - self.model_calls < 2):
             return None
         done = [r for r in self.toolbox.evidence.values() if r["status"] != "error"]
         depends_on = self._dependencies()
@@ -354,8 +362,9 @@ class Investigation:
         self.upstream_asked = True
         self._allow_extra_calls(len(unchecked))
         return (f"The affected component depends on services you have not checked: {', '.join(unchecked)}. "
-                "Look at their health or logs around the start of the problem, then submit again. Change "
-                "your conclusion if the problem started in one of them.")
+                "Look at their health or logs around the start of the problem, then submit again. If they were "
+                "healthy, keep your conclusion and the component you named. Change it only if your evidence "
+                "shows that the problem started in one of them.")
 
     def _dependencies(self) -> dict[str, list[str]]:
         """Everything the agent has read from the dependency map so far."""
@@ -388,6 +397,18 @@ class Investigation:
         if not any(r["tool"] == "get_deploy_history" for r in done):
             steps.append("read the deploy history")
         return steps
+
+    def _untested_dismissal(self, args: dict[str, Any]) -> list[str]:
+        """What is still missing when a dismissal is about to be accepted."""
+        steps = self._unchecked_before_dismissal(args)
+        if self._dismisses(args) and not self._answered_challenge():
+            steps.append("compare the abnormal rows with their source and with normal rows, using run_sql")
+        return steps
+
+    def _answered_challenge(self) -> bool:
+        """True if a query was made after the dismissal was challenged."""
+        new = list(self.toolbox.evidence.values())[self.known_at_challenge:]
+        return self.challenged and any(r["tool"] == "run_sql" and r["status"] != "error" for r in new)
 
     def _recent_changes(self) -> str:
         """Point at changes in the two hours before the alert, by time and evidence ID.
@@ -429,7 +450,7 @@ class Investigation:
     # -------------------------------------------------------------- helpers
     def _next_instructions(self) -> str:
         """What the model reads after each turn. Starts the recommendation when it is time."""
-        if self.phase != RECOMMEND and self.model_calls >= INVESTIGATION_CALLS:
+        if self.phase != RECOMMEND and self.model_calls >= self.turn_limit:
             # Out of turns: keep the best checked draft, or an honest empty diagnosis.
             if self.verification is None:
                 self._verify(self._fallback(f"no diagnosis after {self.model_calls} model calls"))
@@ -441,7 +462,7 @@ class Investigation:
 
     def _status(self) -> str:
         left = MAX_TOOL_CALLS + self.extra_calls - self.calls_used
-        limit = MAX_MODEL_CALLS if self.phase == RECOMMEND else INVESTIGATION_CALLS
+        limit = MAX_MODEL_CALLS if self.phase == RECOMMEND else self.turn_limit
         turns = max(0, limit - self.model_calls)
         text = (f"[Status] Phase: {self.phase}. Data tool calls left: {left} of {MAX_TOOL_CALLS}. "
                 f"Turns left in this part: {turns}.")

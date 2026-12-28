@@ -47,7 +47,7 @@ Observe, Detect, Hypothesise, Investigate, Diagnose, Verify, Recommend, hand ove
 |---|---|
 | At most 12 AI calls (3 kept for the recommendation) and 15 lookups, plus a few for required checks | `loop.py` |
 | Steps happen in order, with at least two competing explanations | `loop.py` |
-| An alert can't be dismissed until basic checks are done, and is challenged once | `loop.py` |
+| An alert can't be dismissed until basic checks are done. The dismissal is then challenged once and must be tested with a new query, or it is reported as inconclusive | `loop.py` |
 | A cause can't be named until the services upstream were looked at (sent back at most twice) | `loop.py` |
 | Every claim cites evidence that exists. Past incidents are hints and never count as proof. A root cause can't rest only on flagged results | `verifier.py` |
 | A plan needs risks, impact, validation, rollback, alternatives and evidence | `recommendation_checker.py` |
@@ -89,8 +89,8 @@ Observe, Detect, Hypothesise, Investigate, Diagnose, Verify, Recommend, hand ove
 
 ## Not finished, and known limits
 
-1. **The Level 2 agent has not run on the real platform yet**, only on practice data. Do this first after merging.
-2. **`get_service_health` is still a stub.** The real one is not on `feature/tools-v2` yet.
+1. **It has dismissed a real incident on the live platform.** On 28 December it called a wrong-timestamp release a false alarm with 0.90 confidence, because the challenge was skipped when few turns were left. A dismissal that was not challenged and tested is now reported as inconclusive.
+2. **A dismissal can use up to 11 of the 12 AI calls**, which leaves one for the plan. If that fails, the plan becomes "Investigate further".
 3. **The checkers prove that evidence exists and a plan is complete, not that they are right.** A sensible-looking but poor rollback can pass. This is why a human must review every plan.
 4. **Temperature and seed are not set**, so two runs can differ in wording and sometimes in conclusion.
 5. **Free Gemini keys have limits.** The agent retries 3 times, then stops with a clear message. `gemini-3.8-flash` was very slow on a free key; `gemini-3.5-flash-lite` takes about a minute.

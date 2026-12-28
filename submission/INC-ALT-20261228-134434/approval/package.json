@@ -1,0 +1,187 @@
+{
+  "package_id": "INC-ALT-20261228-134434-v1",
+  "incident_id": "INC-ALT-20261228-134434",
+  "created_ts": "2026-12-28T13:45:56Z",
+  "status": "approved",
+  "diagnosis": {
+    "incident_id": "INC-ALT-20261228-134434",
+    "is_real_incident": false,
+    "failure_class": "false_alarm",
+    "severity": "none",
+    "affected_component": "alerting_system",
+    "incident_start_ts": "2026-12-28T13:40:00Z",
+    "root_cause": "The alert is a false alarm triggered by evaluating an incomplete 5-minute bucket for on_time_rate while package deliveries and metric aggregation were still in progress. All platform services, generator logs, ingestion logs (including unreadable label warnings), and recent deployments operate normally without impacting on-time delivery rates.",
+    "causal_chain": [
+      {
+        "claim": "The ingestion and ETL services are running normally with no errors.",
+        "evidence_ids": [
+          "E5",
+          "E7",
+          "E9",
+          "E17"
+        ]
+      },
+      {
+        "claim": "The on_time_rate metric drop at 13:40 UTC was a false alarm caused by evaluating an incomplete 5-minute bucket where deliveries were still in progress.",
+        "evidence_ids": [
+          "E2",
+          "E15"
+        ]
+      }
+    ],
+    "confidence": 0.9,
+    "evidence_ids": [
+      "E2",
+      "E5",
+      "E7",
+      "E9",
+      "E15",
+      "E17",
+      "E18"
+    ],
+    "missing_evidence": [],
+    "timeline": [
+      {
+        "ts": "2026-12-28T13:40:00Z",
+        "event": "On-time rate metric dropped in the 13:40-13:45 UTC bucket",
+        "evidence_id": "E2"
+      },
+      {
+        "ts": "2026-12-28T13:44:34Z",
+        "event": "Alert ALT-20261228-134434 fired for low on-time rate",
+        "evidence_id": "E2"
+      }
+    ]
+  },
+  "recommendation": {
+    "incident_id": "INC-ALT-20261228-134434",
+    "summary": "No platform change is required because this was a false alarm caused by evaluating an incomplete 5-minute metric bucket. Acknowledge and close the alert.",
+    "proposed_actions": [
+      {
+        "step": 1,
+        "description": "Review alert evaluation threshold or ignore transient false-positive alert for on_time_rate during sliding window computation.",
+        "target_component": "alerting_system",
+        "change_type": "config",
+        "proposed_change_text": "No platform configuration change required. Acknowledge and close the false alarm alert ALT-20261228-134434."
+      }
+    ],
+    "risks": [
+      {
+        "risk": "A real delivery degradation might be ignored if alerts are incorrectly assumed to be false alarms.",
+        "likelihood": "low",
+        "mitigation": "Monitor subsequent 5-minute metric buckets to confirm normal on-time rates continue."
+      }
+    ],
+    "impact": {
+      "affected_components": [
+        "alerting_system"
+      ],
+      "affected_hubs_or_packages": "0 packages affected (false alarm)",
+      "expected_downtime": "none",
+      "business_impact": "No impact on deliveries or customers; purely a false positive metric alert."
+    },
+    "validation_approach": [
+      "Check the on_time_rate metric via get_metric or run_sql over the next 15 minutes to confirm values return to baseline (~0.94+)."
+    ],
+    "rollback_plan": [
+      "No rollback needed since no platform changes are applied."
+    ],
+    "alternatives_considered": [
+      {
+        "option": "Adjust the on_time_rate alert evaluation window to include a delay buffer",
+        "why_not_chosen": "Requires changes to alerting logic which is unnecessary for a single transient false alarm."
+      }
+    ],
+    "confidence": 0.9,
+    "evidence_ids": [
+      "E2",
+      "E15"
+    ]
+  },
+  "evidence": [
+    {
+      "evidence_id": "E2",
+      "tool": "get_metric",
+      "short_summary": "on_time_rate: 21 points, lowest 0.6, highest 0.9638, last 0.6"
+    },
+    {
+      "evidence_id": "E5",
+      "tool": "get_metric",
+      "short_summary": "etl_error_count: 21 points, lowest 0, highest 0, last 0"
+    },
+    {
+      "evidence_id": "E7",
+      "tool": "read_logs",
+      "short_summary": "etl log: 30 lines, 0 warnings or errors. Example: Run 8655 finished, 19 shipments updated"
+    },
+    {
+      "evidence_id": "E9",
+      "tool": "read_logs",
+      "short_summary": "No rows found."
+    },
+    {
+      "evidence_id": "E15",
+      "tool": "get_metric",
+      "short_summary": "on_time_rate: 3 points, lowest 0.6, highest 0.9449, last 0.6"
+    },
+    {
+      "evidence_id": "E17",
+      "tool": "read_logs",
+      "short_summary": "ingestion log: 89 lines, 46 warnings or errors. Example: Label PKG-0?#95804 from hub DEL-03 unreadable after 3 attempts, moved to quarantine"
+    },
+    {
+      "evidence_id": "E18",
+      "tool": "get_deploy_history",
+      "short_summary": "3 rows. Last: ts=2026-12-28T13:38:37Z, service=etl, commit=32c6289, author=Asha R, message=Make delivery times easier to read for support, config_change=None"
+    }
+  ],
+  "trace_path": "traces/INC-ALT-20261228-134434",
+  "usage": {
+    "incident_id": "INC-ALT-20261228-134434",
+    "started_at": "2026-12-28T13:45:00Z",
+    "provider": "gemini",
+    "model": "gemini-3.5-flash-lite",
+    "model_version": "gemini-3.5-flash-lite",
+    "temperature": "not set (provider default)",
+    "seed": "not set (provider default)",
+    "effort": "model default",
+    "max_output_tokens": 20000,
+    "prompt_version": "054cda609b97",
+    "prompt_versions": {
+      "system.md": "96f43d0b0807",
+      "kickoff.md": "4b073857b9b4",
+      "recommend.md": "c32f5b2b0972",
+      "rerun.md": "5c82ba148e0b"
+    },
+    "sdk_version": "google-genai 3.12.0",
+    "tools_module": "tools",
+    "input_tokens": 167562,
+    "input_tokens_detail": {
+      "uncached": 39366,
+      "cache_write": 0,
+      "cache_read": 128196
+    },
+    "output_tokens": 3506,
+    "llm_calls": 10,
+    "tool_calls": 18,
+    "tool_calls_by_name": {
+      "get_dependency_map": 1,
+      "get_deploy_history": 1,
+      "get_metric": 5,
+      "read_logs": 5,
+      "run_sql": 6
+    },
+    "time_taken_seconds": 56.79,
+    "finished_because": "recommendation submitted",
+    "verification_status": "supported"
+  },
+  "history": [
+    {
+      "ts": "2026-12-28T13:46:45Z",
+      "reviewer": "Gokul",
+      "decision": "approve",
+      "comment": ""
+    }
+  ],
+  "version": 1
+}

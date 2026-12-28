@@ -1,6 +1,34 @@
 [
   {
     "name": "run-01",
+    "fault": "timezone_code_bug",
+    "error": null,
+    "checks": {
+      "verdict": true,
+      "class": true,
+      "component": true,
+      "start": true
+    },
+    "detected": true,
+    "diagnosed": true,
+    "true_class": "code_regression",
+    "given_class": "code_regression",
+    "true_cause": "after the release 'Handle time zones in the shipment update', delivered_ts is saved in India time but marked as UTC, so deliveries look 5.5 hours late",
+    "given_cause": "A code release in the ETL service (commit a8206d7) deployed at 14:12:08 UTC introduced a regression in how time zones are handled, shifting delivered_ts by approximately +5.5 hours and causing on_time deliveries to be miscalculated as late.",
+    "confidence": 0.9,
+    "claims": 8,
+    "claims_supported": 8,
+    "missing_parts": [],
+    "seconds": 26.75,
+    "input_tokens": 190855,
+    "output_tokens": 3380,
+    "tool_calls": 19,
+    "llm_calls": 9,
+    "model": "gemini-3.5-flash-lite",
+    "prompt_version": "98199c7b54de"
+  },
+  {
+    "name": "run-02",
     "fault": "false_alarm",
     "error": null,
     "checks": {
@@ -12,45 +40,17 @@
     "true_class": "false_alarm",
     "given_class": "false_alarm",
     "true_cause": "planned 20 minute pause of sorting scans, deliveries unaffected",
-    "given_cause": "A planned and approved configuration change for an inventory count intentionally paused arrival and departure scans at all hubs from 12:55:23 UTC until 13:15:23 UTC, causing the expected and approved reduction in scan volume.",
+    "given_cause": "An approved, planned inventory count config change in the generator service at 14:20:04Z paused arrival and departure scans at all hubs, resulting in a temporary, expected drop in scan volume that triggered the alert.",
     "confidence": 0.95,
-    "claims": 7,
-    "claims_supported": 7,
+    "claims": 8,
+    "claims_supported": 8,
     "missing_parts": [],
-    "seconds": 110.52,
-    "input_tokens": 127087,
-    "output_tokens": 2946,
-    "tool_calls": 12,
+    "seconds": 77.92,
+    "input_tokens": 342427,
+    "output_tokens": 3117,
+    "tool_calls": 13,
     "llm_calls": 9,
     "model": "gemini-3.5-flash-lite",
-    "prompt_version": "0cae1435a22e"
-  },
-  {
-    "name": "run-02",
-    "fault": "real_hub_outage",
-    "error": null,
-    "checks": {
-      "verdict": true,
-      "class": true,
-      "component": false,
-      "start": true
-    },
-    "detected": true,
-    "diagnosed": false,
-    "true_class": "infrastructure",
-    "given_class": "infrastructure",
-    "true_cause": "hub BOM-04 went offline: mains power lost, backup batteries at 9%",
-    "given_cause": "A localized power outage and scanner gateway connection timeout at hub BOM-04 affected database connection/generator reporting, causing a drop in scan volume.",
-    "confidence": 0.9,
-    "claims": 6,
-    "claims_supported": 6,
-    "missing_parts": [],
-    "seconds": 80.61,
-    "input_tokens": 243940,
-    "output_tokens": 2435,
-    "tool_calls": 13,
-    "llm_calls": 11,
-    "model": "gemini-3.5-flash-lite",
-    "prompt_version": "054cda609b97"
+    "prompt_version": "98199c7b54de"
   }
 ]
