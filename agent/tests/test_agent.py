@@ -57,10 +57,11 @@ PLAN = {
     "proposed_actions": [{"step": 1, "description": "Restore the worker count", "target_component": "ingestion",
                           "change_type": "config", "proposed_change_text": "consumer_workers: 2 -> 8"}],
     "risks": [{"risk": "More load on the database", "likelihood": "low", "mitigation": "Watch it for 10 minutes"}],
-    "impact": {"affected_components": ["ingestion", "etl"], "affected_hubs_or_packages": "not measured",
+    "impact": {"affected_components": ["ingestion", "etl"], "affected_hubs_or_packages": "240 parcels were scanned late",
                "expected_downtime": "none", "business_impact": "Delivery times become correct again"},
-    "validation_approach": ["ingestion_lag_seconds is back under 10 within 30 minutes"],
-    "rollback_plan": ["If database errors appear, set consumer_workers back to 2"],
+    "validation_approach": ["ingestion_lag_seconds is back under 10 within 30 minutes",
+                            "Every scan sent since 09:12 is stored once, with no missing rows"],
+    "rollback_plan": ["If database errors appear, stop and call the database owner. Do not go back to 2 workers"],
     "alternatives_considered": [{"option": "Wait for the queue to drain", "why_not_chosen": "It keeps growing"}],
     "confidence": 0.85, "evidence_ids": ["E3", "E4"]}
 RECOMMEND = [("submit_recommendation", PLAN)]

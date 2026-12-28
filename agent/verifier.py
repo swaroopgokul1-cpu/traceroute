@@ -9,7 +9,7 @@ import re
 from dataclasses import dataclass, field
 from typing import Any
 
-from .contract import DIAGNOSIS_FIELDS, HINT_TOOLS, SEVERITIES, UNKNOWN, parse_ts, to_iso
+from .contract import DIAGNOSIS_FIELDS, HINT_TOOLS, SEVERITIES, UNKNOWN, parse_ts, plain_text, to_iso
 
 MIN_CONFIDENCE = 0.5
 INCONCLUSIVE_PREFIX = "INCONCLUSIVE. Leading explanation, not established: "
@@ -28,10 +28,6 @@ class Verification:
                 "rejected_claims": self.rejected_claims}
 
 
-def _text(value: Any) -> str:
-    return value.strip() if isinstance(value, str) else ""
-
-
 def _items(value: Any) -> list[Any]:
     return value if isinstance(value, list) else []
 
@@ -41,7 +37,7 @@ def verify(draft: dict[str, Any], evidence: dict[str, dict[str, Any]], incident_
     problems: list[str] = []
     reasons: list[str] = []
     rejected: list[dict[str, Any]] = []
-    missing = [_text(m) for m in _items(draft.get("missing_evidence")) if _text(m)]
+    missing = [plain_text(m) for m in _items(draft.get("missing_evidence")) if plain_text(m)]
     hints = {e for e, record in evidence.items() if record.get("tool") in HINT_TOOLS}
     usable = {e for e, record in evidence.items() if record.get("status") != "error"} - hints
     flagged = {e for e, record in evidence.items() if record.get("suspicious_content")}
@@ -69,7 +65,7 @@ def verify(draft: dict[str, Any], evidence: dict[str, dict[str, Any]], incident_
         kept = []
         for number, item in enumerate(_items(draft.get(name)), 1):
             item = item if isinstance(item, dict) else {}
-            text, label = _text(item.get(text_key)), f"{name}[{number}]"
+            text, label = plain_text(item.get(text_key)), f"{name}[{number}]"
             valid = check_ids(label, ids_of(item), text)
             if text and valid:
                 kept.append({**item, text_key: text, "evidence_ids": valid})
@@ -94,7 +90,7 @@ def verify(draft: dict[str, Any], evidence: dict[str, dict[str, Any]], incident_
                              "evidence_id": item["evidence_ids"][0]})
     timeline.sort(key=lambda entry: entry["ts"])
 
-    root_cause = _text(draft.get("root_cause"))
+    root_cause = plain_text(draft.get("root_cause"))
     root_ids = check_ids("root_cause", draft.get("evidence_ids"), root_cause)
     if not root_cause:
         problems.append("root_cause is empty.")
@@ -179,7 +175,7 @@ def verify(draft: dict[str, Any], evidence: dict[str, dict[str, Any]], incident_
         "is_real_incident": is_real,
         "failure_class": failure_class,
         "severity": severity,
-        "affected_component": _text(draft.get("affected_component")) or UNKNOWN,
+        "affected_component": plain_text(draft.get("affected_component")) or UNKNOWN,
         "incident_start_ts": to_iso(start) if start else None,
         "root_cause": root_cause,
         "causal_chain": chain,

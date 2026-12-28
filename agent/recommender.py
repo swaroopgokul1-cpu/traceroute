@@ -7,14 +7,16 @@ from __future__ import annotations
 
 from typing import Any
 
-from .contract import RECOMMENDATION_FIELDS
+from .contract import RECOMMENDATION_FIELDS, plain_text
 
 MIN_CONFIDENCE = 0.5
 INVESTIGATE_FURTHER = "Investigate further"
 
 
-def _text(value: Any) -> str:
-    return value.strip() if isinstance(value, str) else ""
+def _text(value: Any, key: str = "") -> str:
+    if key == "proposed_change_text":       # an exact change: keep every character
+        return value.strip() if isinstance(value, str) else ""
+    return plain_text(value)
 
 
 def _texts(value: Any) -> list[str]:
@@ -23,7 +25,7 @@ def _texts(value: Any) -> list[str]:
 
 def _rows(value: Any, keys: list[str]) -> list[dict[str, str]]:
     """Keep only the contract's keys, as text. Rows that are completely empty are dropped."""
-    rows = [{k: _text(row.get(k)) for k in keys} for row in (value if isinstance(value, list) else [])
+    rows = [{k: _text(row.get(k), k) for k in keys} for row in (value if isinstance(value, list) else [])
             if isinstance(row, dict)]
     return [row for row in rows if any(row.values())]
 

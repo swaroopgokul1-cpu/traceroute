@@ -81,6 +81,11 @@ def dumps(value: Any, indent: int | None = None) -> str:
     return json.dumps(value, ensure_ascii=False, indent=indent, default=json_default)
 
 
+def plain_text(value: Any) -> str:
+    """Tidy one piece of prose from the model. Some models write \\" where they mean "."""
+    return re.sub(r'\\+(["\'])', r"\1", value).strip() if isinstance(value, str) else ""
+
+
 def to_iso(value: datetime) -> str:
     if value.tzinfo is None:
         value = value.replace(tzinfo=timezone.utc)
@@ -218,13 +223,16 @@ def build_tool_schemas(failure_classes: list[str],
                }), "At least one"),
                "impact": _obj({
                    "affected_components": _list(_STR, "Everything the change touches or affects"),
-                   "affected_hubs_or_packages": _text("Which or how many, or 'not measured'"),
+                   "affected_hubs_or_packages": _text("How many parcels or which hubs, counted with run_sql, "
+                                                      "or 'not measured' and why"),
                    "expected_downtime": _text("How long, or 'none', with the reason"),
                    "business_impact": _text("What it means for deliveries and customers"),
                }),
-               "validation_approach": _list(_STR, "How to check that it worked: what to look at, "
+               "validation_approach": _list(_STR, "How to check that the service works again, and that the affected "
+                                                  "data is correct and complete: what to look at, "
                                                   "the result that shows success, how long to wait"),
-               "rollback_plan": _list(_STR, "When to undo the change, and the exact steps"),
+               "rollback_plan": _list(_STR, "When to undo the change, and the exact steps. "
+                                             "Never bring the known cause back"),
                "alternatives_considered": _list(_obj({
                    "option": _STR, "why_not_chosen": _STR}), "At least one"),
                "confidence": {"type": "number", "description": "0 to 1: how sure you are that this plan works"},

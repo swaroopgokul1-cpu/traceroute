@@ -11,9 +11,10 @@ import time
 from dataclasses import dataclass
 from typing import Any
 
-from .contract import DATA_TOOLS, SERVICES, UNKNOWN, build_tool_schemas, dumps, parse_ts, to_iso
+from .contract import DATA_TOOLS, SERVICES, UNKNOWN, build_tool_schemas, dumps, parse_ts, plain_text, to_iso
 from .llm import LLMError
-from .recommendation_checker import check_recommendation
+from .recommendation_checker import (check_recommendation, find_weak_spots,
+                                     undo_brings_back_the_cause, warn_about_undo)
 from .recommender import fallback_recommendation, format_recommendation
 from .recorder import Recorder
 from .toolbox import Toolbox
@@ -74,6 +75,8 @@ class Investigation:
         self.recommendation: dict[str, Any] | None = None
         self.plan_revisions = 0
         self.plan_check: dict[str, Any] = {"status": "not submitted", "problems": [], "corrected": []}
+        self.improvement_asked = False
+        self.spare_plan: tuple[dict[str, Any], dict[str, Any], str] | None = None  # passed, but could be better
         self.recommend_after = 0     # the model call that ended the diagnosis
         self.done = False
 
@@ -131,6 +134,10 @@ class Investigation:
 
         if self.verification is None:
             self._verify(self._fallback(stop))
+        if self.recommendation is None and self.spare_plan:
+            # The improved version never came or was worse: use the one that passed.
+            self.recommendation, self.plan_check, self.response_to_reviewer = self.spare_plan
+            stop = f"used the first accepted plan ({stop})"
         if self.recommendation is None:
             problems = self.plan_check["problems"]
             reason = "its plan was rejected by the checker" if problems else stop
@@ -223,7 +230,7 @@ class Investigation:
             return f"These evidence IDs do not exist: {', '.join(unknown)}.", True
         if not self.hypotheses:
             self.calls_at_hypotheses = self.calls_used
-        self.hypotheses = items
+        self.hypotheses = [{**h, "statement": plain_text(h.get("statement"))} for h in items]
         self.phase = INVESTIGATE
         return "Hypotheses recorded. Test them against evidence, then submit your diagnosis.", False
 
@@ -250,6 +257,7 @@ class Investigation:
 
     def _start_recommending(self) -> None:
         self.phase, self.recommend_after = RECOMMEND, self.model_calls
+        self._allow_extra_calls(1)      # to count what was affected
 
     def _recommend(self, args: dict[str, Any]) -> tuple[str, bool]:
         if self.model_calls <= self.recommend_after:
@@ -257,7 +265,7 @@ class Investigation:
         plan, problems, corrected = check_recommendation(
             format_recommendation(self.incident_id, args), self.verification.diagnosis, self.toolbox.evidence)
         if self.is_rerun:
-            self.response_to_reviewer = str(args.get("response_to_reviewer") or "").strip()
+            self.response_to_reviewer = plain_text(args.get("response_to_reviewer"))
             if not self.response_to_reviewer:
                 problems.append("response_to_reviewer is empty. Answer the reviewer's comment.")
             else:
@@ -272,7 +280,15 @@ class Investigation:
             self.plan_revisions += 1
             return ("The recommendation was rejected. Correct this and submit the whole plan again:\n- "
                     + "\n- ".join(problems)), True
-        self.recommendation = plan
+        weak_spots = find_weak_spots(plan, self.verification.diagnosis, "run_sql" in self.toolbox.available)
+        final = (warn_about_undo(plan) if undo_brings_back_the_cause(plan, self.verification.diagnosis) else plan)
+        if weak_spots and not self.improvement_asked and self.model_calls < MAX_MODEL_CALLS:
+            self.improvement_asked = True
+            self.spare_plan = (final, self.plan_check, self.response_to_reviewer)
+            self._allow_extra_calls(1)
+            return ("The plan is complete, but improve this before a human sees it. Then submit the whole plan "
+                    "again:\n- " + "\n- ".join(weak_spots)), True
+        self.recommendation = final
         self.done = True
         return "Recommendation recorded for human review.", False
 
@@ -430,7 +446,8 @@ class Investigation:
         text = (f"[Status] Phase: {self.phase}. Data tool calls left: {left} of {MAX_TOOL_CALLS}. "
                 f"Turns left in this part: {turns}.")
         if self.phase == RECOMMEND:
-            text += " Call submit_recommendation now."
+            text += (" If you still need to count the affected parcels, make that one call first. "
+                     "Then call submit_recommendation." if left and turns > 1 else " Call submit_recommendation now.")
         elif left == 0 or turns <= 3:
             text += " Finish the remaining recording steps and submit your diagnosis now."
         return text

@@ -51,6 +51,7 @@ Observe, Detect, Hypothesise, Investigate, Diagnose, Verify, Recommend, hand ove
 | A cause can't be named until the services upstream were looked at (sent back at most twice) | `loop.py` |
 | Every claim cites evidence that exists. Past incidents are hints and never count as proof. A root cause can't rest only on flagged results | `verifier.py` |
 | A plan needs risks, impact, validation, rollback, alternatives and evidence | `recommendation_checker.py` |
+| A plan is sent back once if its undo step brings back the cause, if nothing checks the data, or if the affected parcels are not counted. If the undo step still looks wrong, a warning is added to the risks | `recommendation_checker.py` |
 | Below 0.5 confidence, only "Investigate further" with read-only checks is allowed | `recommendation_checker.py` |
 | A plan that still fails after two corrections is thrown away and replaced | `loop.py`, `recommender.py` |
 | A reviewer must get an answer that cites evidence from the new run | `loop.py` |
