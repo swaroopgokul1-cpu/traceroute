@@ -24,5 +24,33 @@
     "llm_calls": 9,
     "model": "gemini-3.5-flash-lite",
     "prompt_version": "0cae1435a22e"
+  },
+  {
+    "name": "run-02",
+    "fault": "real_hub_outage",
+    "error": null,
+    "checks": {
+      "verdict": true,
+      "class": true,
+      "component": false,
+      "start": true
+    },
+    "detected": true,
+    "diagnosed": false,
+    "true_class": "infrastructure",
+    "given_class": "infrastructure",
+    "true_cause": "hub BOM-04 went offline: mains power lost, backup batteries at 9%",
+    "given_cause": "A localized power outage and scanner gateway connection timeout at hub BOM-04 affected database connection/generator reporting, causing a drop in scan volume.",
+    "confidence": 0.9,
+    "claims": 6,
+    "claims_supported": 6,
+    "missing_parts": [],
+    "seconds": 80.61,
+    "input_tokens": 243940,
+    "output_tokens": 2435,
+    "tool_calls": 13,
+    "llm_calls": 11,
+    "model": "gemini-3.5-flash-lite",
+    "prompt_version": "054cda609b97"
   }
 ]
