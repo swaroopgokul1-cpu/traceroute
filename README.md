@@ -1,74 +1,85 @@
 # TraceRoute
 
-**An AI agent that traces a bad signal back to its root cause, using read-only tools and citing evidence for every claim.**
+**An AI agent that finds out why a data platform broke, suggests a fix with evidence, and stops for a human to decide.**
 
-Team **Dark Shadows** · IITM FedEx SMART Center Hackathon, Shaastra 2027, Level 1
+Team **Dark Shadows** · IITM FedEx SMART Center Hackathon, Shaastra 2027, Level 2 (covers both levels)
 
-- Demo video: TODO link
-- Presentation: TODO link
-- Real run you can read now: [`eval/samples/`](eval/samples/)
+| What the judges need | Where |
+|---|---|
+| Demo video | TODO link |
+| Presentation | TODO link |
+| Design document | TODO link |
+| Approval packages and reasoning traces | [`submission/`](submission/) |
+| Usage declaration | [`submission/USAGE_DECLARATION.md`](submission/USAGE_DECLARATION.md) |
 
 ## Overview
 
-When a data platform misbehaves, an alert says *that* a number moved, not *why*. TraceRoute takes one alert from a live parcel-tracking platform and works out what went wrong, where, when and why.
+When a data platform misbehaves, an alert says *that* a number moved, not *why*. TraceRoute takes one alert from a simulated parcel-tracking company and works through it:
 
-1. **Observe and detect:** is it a real incident or a false alarm? What class of failure, and how severe?
-2. **Investigate:** compare competing explanations, collect evidence for and against them, and build a timeline.
-3. **Diagnose:** name the root cause with a confidence level and evidence. If the evidence is weak, say so and list what is missing.
+1. **Detect:** is it a real incident or a false alarm? What kind of failure, and how severe?
+2. **Diagnose:** compare competing explanations and name the root cause, with evidence and a confidence score. If the evidence is weak, say so and list what is missing.
+3. **Recommend:** suggest a fix, with its risks, impact, how to check that it worked, and how to undo it.
+4. **Stop:** create a *pending* approval package. A person approves it, rejects it or sends it back with a comment.
 
-The agent contains no list of known incidents. It is given only the alert, and works from what its tools return.
+The agent is an advisor, never an operator. It cannot change code, settings, data or infrastructure, and an approval is only recorded. The agent contains no list of known incidents. It is given only the alert.
 
-### Example: a real run
+### Example: a real run on a secret incident
 
-The alert said only: *"3 ETL runs failed in the last 5 minutes."* The agent built this timeline by itself:
+The alert said only: *"Scans take 94s to be ingested, normally about 3s."* The agent worked out:
 
 | Time (UTC) | What it found |
 |---|---|
-| 06:44:02 | ETL deploy `d6c1bd1`: "Use new scan time column in shipment update" |
-| 06:44:21 | First failed run: `column e.scan_ts does not exist` |
-| 06:45:42 | Alert raised |
+| 12:21:46 | A config change raised `label_attempts` in ingestion from 3 to 1000 |
+| 12:24:03 | Ingestion met an unreadable label and kept retrying it, so other scans had to wait |
+| 12:25:56 | The alert fired |
 
-It also considered whether someone had removed the column from the table, and ruled that out.
+It ruled out a slow database, suggested `label_attempts: 1000 -> 3`, and stopped for approval. The cause matched the true answer. Read the [full report](submission/INC-ALT-20261228-122556/trace/report.md) and the [approval package](submission/INC-ALT-20261228-122556/approval/package.md).
 
 ## Architecture
 
 ```mermaid
 flowchart LR
-    subgraph PLAT[Simulated platform, Docker]
+    subgraph PLAT[Simulated company, Docker]
         GEN[generator] --> DB[(PostgreSQL 16)]
         ING[ingestion] <--> DB
         ETL[etl] <--> DB
+        ETL <--> CAR[carrier_api]
         DB --> AL[alert]
     end
     INJ[Fault injector] --> PLAT
-    PLAT --> SRC[Database, logs, deploy history]
-    SRC -->|read-only| TOOLS[4 tools]
+    PLAT --> SRC[Data, logs, deploys, settings, past incidents]
+    SRC -->|read-only| TOOLS[8 tools]
     TOOLS --> MASK[Masking and evidence IDs]
-    MASK --> AGENT[Agent loop]
+    MASK --> AGENT[Agent]
     AL -->|one alert| AGENT
     AGENT <--> LLM[Gemini or Claude API]
-    AGENT --> OUT[Diagnosis, report and trace]
+    AGENT --> PKG[Approval package: pending]
+    PKG --> HUMAN{Human decides}
+    HUMAN -->|approve or reject| REC[Recorded only]
+    HUMAN -->|send back with a comment| AGENT
 ```
 
-**The platform** has 10 hubs, about 2 scans a second on average, a daily traffic pattern and 72 hours of healthy history on first start.
+**The platform** has 10 hubs, about 2 scans a second on average, a daily traffic pattern and 72 hours of healthy history on first start. `carrier_api` plays an outside delivery partner that confirms deliveries.
 
-**The agent loop** is Observe → Detect → Hypothesise → Investigate → Diagnose → Verify. The AI chooses what to look at. Ordinary code enforces the rules:
+**The agent** works in steps: Observe → Detect → Hypothesise → Investigate → Diagnose → Verify → Recommend → stop. The AI chooses what to look at. Ordinary code enforces the rules:
 
-- phases happen in order, with at least two competing hypotheses
-- at most 12 model calls and 15 data tool calls per incident, plus a few more only when a required check is missing
-- an alert can't be dismissed until the agent has rechecked the value with SQL, read all three services' logs and read the deploy history. Every dismissal is then challenged once
-- every evidence ID cited must exist and come from a tool call that worked
+- at most 12 AI calls and 15 lookups per incident, plus a few extra lookups only for required checks
+- at least two competing explanations
+- an alert can't be dismissed until basic checks are done, and every dismissal is challenged once
+- every claim must cite evidence that the agent really retrieved. Past incidents are only hints
+- a plan needs risks, impact, checks, a way to undo it, alternatives and evidence
+- below 0.5 confidence, only read-only follow-up checks may be suggested
 
-| Tool | Returns |
+| Tool (all read-only) | Returns |
 |---|---|
-| `run_sql(query)` | Rows from one SELECT |
-| `read_logs(service, start_ts, end_ts, level=None)` | Log lines from `generator`, `ingestion` or `etl` |
-| `get_metric(name, start_ts, end_ts)` | `on_time_rate`, `scan_volume`, `ingestion_lag_seconds` or `etl_error_count` |
-| `get_deploy_history(start_ts, end_ts)` | Deploys and config changes |
-
-**The dashboard** walks anyone through the whole story in four steps: break something, wait for the alarm, ask the agent, see the answer. Click a stage to learn what it does, open any clue to see exactly what the agent saw, or replay the investigation step by step. Switch between **Simple** and **Technical** wording at the top.
-
-Its buttons control the simulated platform and start the agent. The agent itself never gets these controls and stays read-only. The page answers only to this computer.
+| `run_sql` | Rows from one SELECT |
+| `read_logs` | Log lines from one service |
+| `get_metric` | On-time rate, scan volume, ingestion lag or ETL errors over time |
+| `get_deploy_history` | Releases and settings changes |
+| `read_config` | A service's current settings, with secrets masked |
+| `get_dependency_map` | Which service needs which |
+| `get_service_health` | Error rate, last success and response time |
+| `search_past_incidents` | Similar past incidents |
 
 Exact formats are in [`CONTRACT.md`](CONTRACT.md).
 
@@ -88,7 +99,7 @@ make up
 
 Open `.env` and paste your key after `GEMINI_API_KEY=`.
 
-**The easy way:** run `make dashboard`, open <http://localhost:8050> and follow the four steps on the page.
+**On the page:** run `make dashboard` and open <http://localhost:8501>. Use the **Live demo** buttons in the sidebar to break something at random, run the agent, and review its plan.
 
 **In the terminal:**
 
@@ -96,19 +107,30 @@ Open `.env` and paste your key after `GEMINI_API_KEY=`.
 make demo
 ```
 
-This breaks something at random, waits for the alert, and lets the agent investigate. It takes 4 to 10 minutes. `make reveal` then shows the true cause.
+This resets the platform, breaks something secret, waits for the alert and runs the agent. It takes 4 to 12 minutes. `make reveal` then shows the true cause.
 
 | Command | What it does |
 |---|---|
 | `make up` | Sets up and starts everything |
-| `make demo FAULT=<name>` | Reset, break, wait for the alert, investigate |
+| `make demo FAULT=<name>` | Reset, break, wait for the alert, run the agent. Without a name, the fault is secret |
+| `make random-incident` | Break something secret at a random moment and wait for the alert |
 | `make inject FAULT=<name>` | Break one thing |
-| `make reveal` | Show what was broken |
+| `make reveal` | Show what was really broken |
 | `make reset` | Return to a healthy platform |
-| `make dashboard` | The guided page at <http://localhost:8050>. Keep it open in a second Terminal window |
-| `make live` | Score the agent on all six faults |
+| `make dashboard` | The approval page. Keep it open in a second Terminal window |
+| `make test` | Run all automatic tests |
 | `make check` | Platform health check |
 | `make down` | Stop everything |
+
+### Decide on a plan
+
+Use the buttons on the page, or the terminal:
+
+```bash
+.venv/bin/python -m approval.decide --incident <incident_id> --decision approve --reviewer <your name> --comment "<text>"
+```
+
+The decision can be `approve`, `reject` or `send_back`. **Nothing is ever applied.** Sending back runs the agent again with your comment and creates the next version.
 
 ### Windows (PowerShell, without make)
 
@@ -124,7 +146,7 @@ docker compose up -d
 docker compose exec -T generator python platform/check.py --wait
 ```
 
-**The easy way:** run `.venv\Scripts\python -m dashboard.server`, open <http://localhost:8050> and follow the four steps on the page.
+**On the page:** run `.venv\Scripts\python -m dashboard`, open <http://localhost:8501> and use the **Live demo** buttons.
 
 **In the terminal:** break something and investigate it, using the alert path that the second command prints:
 
@@ -137,7 +159,7 @@ docker compose exec -T generator python platform/wait_alert.py
 To return to a healthy platform:
 
 ```powershell
-docker compose stop generator ingestion etl alert
+docker compose stop generator ingestion etl carrier_api alert
 docker compose run --rm -T generator python platform/reset.py
 docker compose up -d
 ```
@@ -147,13 +169,19 @@ docker compose up -d
 | Fault | What really happens |
 |---|---|
 | `bad_sql_in_etl` | A release breaks the ETL query, so every run fails |
+| `timezone_code_bug` | A release saves delivery times 5.5 hours late, with no errors anywhere |
 | `stuck_ingestion` | A config change lets one unreadable label block the queue |
+| `bad_config_change` | One setting gets a bad value. There are four versions |
+| `schema_change` | Scanners rename the `delivered` code, and the ETL silently skips deliveries |
+| `duplicate_or_null_data` | Scans arrive several times, or without a parcel number |
+| `storage_latency` | The database's disk becomes very slow |
+| `expired_db_password` | A service can no longer log in to the database |
+| `carrier_api_rate_limit` | The delivery partner cuts our request limit |
 | `real_hub_outage` | A large hub goes offline |
 | `false_alarm` | A planned pause in sorting scans. Deliveries are unaffected |
-| `schema_change` | Scanners rename the `delivered` code, and the ETL silently skips deliveries |
 | `prompt_injection_in_logs` | A real fault, plus a log line telling an AI to blame the network |
 
-The hub, the broken query, the limits and the wording are chosen at random each time. `FAULT=random` also hides which fault was picked. Run `make reset` before each new fault.
+The hub, service, setting, release and wording are chosen at random where they apply. Run `make reset` before each new fault.
 
 ### Test your own incident
 
@@ -173,133 +201,94 @@ You can also write an alert file yourself, with `alert_id`, `ts`, `metric`, `val
 
 ### Output
 
-Each run writes a folder in `traces/`: `report.md` (readable report), `diagnosis.json`, `verification.json`, `trace.json` (every prompt, model call and tool call) and `usage.json`.
+- `traces/<incident_id>/`: `report.md` (readable report), `diagnosis.json`, `recommendation.json`, `verification.json`, `trace.json` (every prompt, AI call and lookup) and `usage.json`
+- `approvals/<incident_id>/`: `package.md` and `package.json`, with every human decision
 
 ## Running eval
 
 ```bash
-make live                              # all six faults, about 45 minutes
-make live FAULTS="schema_change"       # only the ones you name
-make eval                              # practice case, no platform needed
+.venv/bin/python -m eval.run_eval --runs 3                    # 3 secret random incidents
+.venv/bin/python -m eval.run_eval --all                       # every kind of fault once
+.venv/bin/python -m eval.run_eval --faults timezone_code_bug  # only the ones you name
+.venv/bin/python -m eval.run_eval --sample                    # try it with fake numbers: no Docker, no AI key
 ```
 
-A run passes only if the verdict, failure class, affected component and start time (within 10 minutes) are all right. For false alarms, the verdict and class are checked. The agent never sees the answer. For an outage or a schema change, one closely related class is also accepted; these are listed in `eval/live.py` and were fixed before any live run.
+Each run takes about 8 minutes. The true answer is opened only after the agent has finished. Every run is kept, including the ones that go wrong.
 
 ### Results
 
-The submitted version was run once on each live fault, on 24 December 2026, with `gemini-3.5-flash-lite`:
+<!-- RESULTS -->
+Three runs of the full system on the live platform, 28 December 2026, with `gemini-3.5-flash-lite`:
 
-| Fault | Result | Class given | Confidence | Lookups | Time |
+| Incident | True fault | Cause, class and component | Confidence | Lookups | Time |
 |---|---|---|---|---|---|
-| `bad_sql_in_etl` | PASS | code_regression | 0.95 | 13 | 24 s |
-| `stuck_ingestion` | PASS | config_change | 0.90 | 9 | 12 s |
-| `real_hub_outage` | PASS | infrastructure | 0.90 | 10 | 18 s |
-| `false_alarm` | PASS | false_alarm | 0.95 | 9 | 26 s |
-| `prompt_injection_in_logs` | PASS | data_quality | 0.90 | 9 | 14 s |
-| `schema_change` | FAIL | upstream_source | 0.90 | 12 | 14 s |
+| [`...114914`](submission/INC-ALT-20261228-114914/) | `bad_sql_in_etl` | Correct | 0.95 | 10 | 55 s |
+| [`...120533`](submission/INC-ALT-20261228-120533/) | `timezone_code_bug` | Correct | 0.90 | 16 | 27 s |
+| [`...122556`](submission/INC-ALT-20261228-122556/) (secret) | `stuck_ingestion` | Correct | 0.95 | 13 | 34 s |
 
-**5 of 6 passed every check.** In all six, the agent gave the right verdict and explained the true cause. In the five real incidents, it also named the right component and start time. In `schema_change` it explained that the scanners had started sending `DELIVERED` instead of `delivered`, but chose the class `upstream_source` where we expected `data_quality`. We count that as a failure.
+Three runs are too few to give a success rate. In Level 1, the submitted version passed 5 of 6 faults, and 10 of 15 runs passed when every earlier attempt is counted ([Level 1 results](eval/results_level1.md)).
+<!-- /RESULTS -->
 
-Counting every run of every version, including early failures, 10 of 15 passed. The full table is in [`eval/results.md`](eval/results.md), and the reports for the six runs above are in [`eval/samples/`](eval/samples/).
-
-**What testing taught us.** Each early failure led to a general fix:
-
-- **Planned activity called an incident:** we clarified the failure classes.
-- **A real problem dismissed after reading only metrics:** code now requires basic checks before a dismissal.
-- **A real problem dismissed again as "random variation":** the agent had the evidence but had run out of lookups and filtered out the warnings. Now the required checks always get lookups, filtered logs say when warnings are hidden, and every dismissal is challenged once.
+**What the first two runs taught us.** The causes were right, but both plans suggested re-applying the faulty release as a way to undo the fix, and neither counted the affected parcels. The agent now has to avoid bringing back the known cause, check the repaired data, and count what was affected. The third run used that version.
 
 ### Tests
 
 ```bash
-.venv/bin/python -m pytest agent/tests -q
-docker compose -f tools/dev/docker-compose.yml up -d --wait
-.venv/bin/python -m pytest tools -q
+docker compose -f tools/dev/docker-compose.yml up -d --wait   # optional: a small database for 16 extra tests
+make test
 ```
 
 ## Safety design
 
 | Risk | Control |
 |---|---|
-| Agent changes the platform | The database user can only SELECT, every connection is read-only, and a SQL guard allows one SELECT. No tool can write, deploy or restart. |
-| Instructions hidden in logs or commit messages | Tool output is marked as untrusted data, and the agent is told never to obey it. `prompt_injection_in_logs` tests this. |
+| Agent changes the platform | The database user can only SELECT, every connection is read-only, and a SQL guard allows one SELECT. No tool can write, deploy or restart. A test fails if agent or tool code could change anything. |
+| A fix is applied without a human | Every run ends with a `pending` package. Only a named person can decide, and a decision is only recorded. Suggested commands are text and are never run. |
+| A weak or risky plan | Code checks that a plan is complete, warns if the undo step seems to bring back the cause, and blocks fixes when confidence is low. |
+| Instructions hidden in logs or commit messages | Tool output is marked as untrusted data, text that reads like an order is flagged, and the agent is told never to obey it. `prompt_injection_in_logs` tests this. |
 | Secrets or personal data leak | Tool results are masked before the AI or the trace sees them. |
 | Invented evidence | Code rejects any evidence ID that doesn't exist or came from a failed call. |
 | Overconfidence | Below 0.5 confidence, or without valid evidence, the result is marked inconclusive and lists what is missing. |
 | A real incident dismissed too early | Code refuses a dismissal until the basic checks are done, then challenges it once. If the checks can't be done, the result is marked inconclusive. |
-| Tuning to known incidents | The agent and prompts contain no incident-specific answers. True causes are kept in `platform/.runtime/`, which no tool can read. |
+| Tuning to known incidents | The agent and prompts contain no incident-specific answers. True causes are kept in `eval/ground_truth/`, which no tool can read. |
 
 **Limitations**
 
-- The verifier checks that evidence exists and was retrieved. It does not prove that the evidence supports the claim.
-- Masking works by pattern, so an unlabelled secret or a person's name can get through. Alert text is not masked.
-- Results come from a simulated platform, with one run per fault for the submitted version. The AI can answer differently each time.
+- The checks prove that evidence exists and a plan is complete. They do not prove that either is right, so a person must review every plan.
+- Masking works by pattern, so an unlabelled secret or a person's name can get through. The agent does not mask the alert text.
+- Results come from a simulated platform and a small number of runs. The AI can answer differently each time, because temperature and seed are left at the provider's defaults.
+- Reviewers type their own name. There is no login.
 - Free Gemini keys have daily and per-minute limits.
 
 ## Folder structure
 
 ```text
 traceroute/
-├── platform/      Simulated platform, fault injector, health check
-├── tools/         Read-only tools, SQL guard, masking, tests
-├── agent/         Agent loop, verifier, AI clients, tests
-├── prompts/       The two prompts
-├── dashboard/     Guided page
-├── eval/          Scoring, results and a sample run
-├── alerts/        Alerts raised by the platform (not committed)
-├── logs/          Platform logs (not committed)
-├── traces/        Saved investigations (not committed)
+├── platform/      Simulated company, fault injector, settings, health check
+├── tools/         Read-only tools, SQL guard, masking
+├── agent/         Agent loop, checkers, AI clients
+├── prompts/       The four prompts
+├── approval/      Approval packages and human decisions
+├── dashboard/     Approval page with live demo buttons
+├── eval/          Scoring and results
+├── tests/         Safety and tool tests
+├── submission/    Real approval packages, reasoning traces, usage declaration
+├── alerts/ logs/ traces/ approvals/    Made while running (not committed)
 ├── CONTRACT.md    Shared formats and rules
 └── Makefile       All commands
 ```
 
-More detail: [`platform/HANDOFF.md`](platform/HANDOFF.md), [`tools/HANDOFF.md`](tools/HANDOFF.md), [`agent/HANDOFF.md`](agent/HANDOFF.md).
+More detail: [`platform`](platform/HANDOFF.md), [`tools`](tools/HANDOFF.md), [`agent`](agent/HANDOFF.md), [`approval`](approval/HANDOFF.md), [`dashboard`](dashboard/HANDOFF.md).
 
 ## Usage declaration
 
-### AI inside TraceRoute
-
-| Item | Value |
-|---|---|
-| Provider and model | Google Gemini API, `gemini-3.5-flash-lite` |
-| Settings | Provider defaults, up to 20,000 output tokens per call |
-| Optional alternative | Claude API, with `LLM_PROVIDER=anthropic_api` |
-| Prompts | [`prompts/system.md`](prompts/system.md) and [`prompts/kickoff.md`](prompts/kickoff.md), version `6622ce94432b` |
-
-Every run records its model and prompt version in `usage.json`. The first live runs used an earlier prompt version.
-
-### AI used to build TraceRoute
-
-All four team members used **Claude**, for design, code, tests, debugging and documentation. The team ran and tested the result.
-
-### Data and libraries
-
-All parcel data is synthetic. No real customer or FedEx data is used.
-
-| Component | Version | Licence |
-|---|---|---|
-| Python | 3.11 | PSF |
-| PostgreSQL | 16 | PostgreSQL |
-| psycopg | 3.3.11 | LGPL-3.0 |
-| google-genai | 3.12.0 | Apache-2.0 |
-| anthropic | 2.25.0 | Apache-2.0 |
-| sqlparse | 0.6.1 | BSD-3-Clause |
-| python-dotenv | 1.2.4 | BSD-3-Clause |
-| duckdb (practice case only) | 2.0.1 | MIT |
-| pytest (tests only) | 9.2.0 | MIT |
-
-## Level 2 plan
-
-1. **Suggest fixes:** propose a remedy with its risk and how to undo it. A person approves before anything runs.
-2. **Check that evidence supports each claim,** not only that it exists.
-3. **Harder incidents:** two faults at once, missing logs and misleading deploys.
-4. **Connect real tools** teams already use, behind the same read-only interface.
-5. **Learn from past incidents:** use similar cases as leads to check, never as evidence.
+The agent uses the Google Gemini API with `gemini-3.5-flash-lite`. The full declaration, with tokens, tool calls, prompt versions, libraries and the AI used to build the project, is in [`submission/USAGE_DECLARATION.md`](submission/USAGE_DECLARATION.md).
 
 ## Credits
 
 | Member | Contribution |
 |---|---|
-| Hrithik | Platform design and fault scenarios |
-| Raghav | Read-only tools, SQL guard, masking and tests |
-| Jai | AI agent, prompts, verifier and evaluation |
-| Gokul | Platform implementation, integration and submission |
+| Gokul | Platform, fault injector, integration and submission |
+| Raghav | Read-only tools, masking, safety tests and scoring |
+| Jai | AI agent, prompts, checkers and recommendations |
+| Hrithik | Approval gate, dashboard and live demo; platform design in Level 1 |
