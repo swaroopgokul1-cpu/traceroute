@@ -25,7 +25,7 @@ From the repo root. On Mac, use `.venv/bin/python` instead of `.venv\Scripts\pyt
 .venv\Scripts\python -m pytest approval -v
 ```
 
-## For Jai
+## How the agent uses it
 
 ```python
 from approval.package import create
@@ -35,8 +35,7 @@ create(incident_id, diagnosis, recommendation, trace_path, usage)
 - Call it last, after `trace.json` and `usage.json` are saved. `trace_path` is the trace folder.
 - Import only `create`. A safety test fails if `agent/` or `tools/` uses anything else from here.
 - On a re-run, use the same `incident_id`. It becomes version + 1 and keeps the history.
-- `rerun.py` uses the real agent as soon as `agent/run.py` accepts `--reviewer-comment` and
-  `--previous`. Until then it uses a stub.
+- "Send back" runs `agent.run` with `--alert`, `--reviewer-comment` and `--previous`.
 
 ## Rules the tests prove
 
@@ -45,11 +44,6 @@ create(incident_id, diagnosis, recommendation, trace_path, usage)
 - Nobody can decide on a version that has been replaced, or change a finished decision.
 - A decision changes only the package files. Suggested commands are never run.
 - Secrets are masked, and evidence the agent never retrieved is marked as unsupported.
-
-## Not finished
-
-- **STUB in `rerun.py`**: `_stub()` repeats the old answer without AI. Delete it after Jai's merge.
-- Sending back with the real Level 2 agent has not been tested, because it is not merged yet.
 
 ## Known limits
 

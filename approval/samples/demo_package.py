@@ -1,4 +1,4 @@
-"""Makes one demo package, so you can test approval/ before Jai's Level 2 agent is merged.
+"""Makes one demo package, so you can test approval/ without Docker or an AI key.
 
     python -m approval.samples.demo_package
 
@@ -12,7 +12,7 @@ from approval.package import ROOT, create, folder_for
 INCIDENT = "INC-ALT-20261224-081823"
 RUN = ROOT / "eval" / "samples" / "bad_sql_in_etl-2" / INCIDENT
 
-# STUB – replace after merge: Jai's agent will write the real recommendation.
+# Hand-written SAMPLE. In a live run, the agent writes the recommendation.
 RECOMMENDATION = {
     "incident_id": INCIDENT,
     "summary": "SAMPLE: roll back ETL commit f4ca9e2, which reads a column that does not exist, "

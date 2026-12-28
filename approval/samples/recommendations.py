@@ -1,6 +1,6 @@
 """Hand-written SAMPLE recommendations for real Level 1 runs. No AI wrote these.
 
-They let the dashboard and the tests work before Jai's Level 2 agent is merged. Each entry is
+They let the dashboard and the tests work without Docker or an AI key. Each entry is
 (run folder in eval/samples, recommendation).
 """
 from typing import Any

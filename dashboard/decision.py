@@ -10,7 +10,7 @@ from typing import Any
 import streamlit as st
 
 from approval.decide import DecisionError, decide
-from approval.rerun import agent_is_ready, rerun_agent
+from approval.rerun import rerun_agent
 
 SAVED = {
     "approve": "Approved for a human to apply manually. Nothing was changed.",
@@ -76,14 +76,11 @@ def record(item: dict[str, Any], decision: str, reviewer: str, comment: str) -> 
         return
     message = ("ok", SAVED.get(decision))
     if decision == "send_back":
-        real = agent_is_ready()
-        waiting = "The agent is looking again. This can take a few minutes." if real else "Working ..."
         try:
-            with st.spinner(waiting):
+            with st.spinner("The agent is looking again. This can take a few minutes."):
                 new = rerun_agent(package, package["history"][-1]["comment"])
             st.session_state[f"seen-{item['incident_id']}"] = new["package_id"]
-            text = f"Sent back. Version {new['version']} is ready for you to review."
-            message = ("ok", text if real else text + " This was a stand-in run without AI.")
+            message = ("ok", f"Sent back. Version {new['version']} is ready for you to review.")
         except RuntimeError as error:
             message = ("error", f"Your comment is saved, but the agent did not finish. {error}")
     st.session_state["message"] = message

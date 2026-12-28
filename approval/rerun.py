@@ -1,38 +1,24 @@
 """Runs the agent again after a human sends a package back.
 
-Until Jai's Level 2 agent is merged, a STUB makes the next version without any AI. As soon as
-agent/run.py understands --reviewer-comment and --previous, the real agent is used instead.
+The agent gets the reviewer's comment and the previous package, and saves version + 1.
 """
 from __future__ import annotations
 
-import copy
 import json
 import shutil
 import subprocess
 import sys
-from pathlib import Path
 from typing import Any
 
-from approval.package import ROOT, create, folder_for, load, to_json, write_text
+from approval.package import ROOT, folder_for, load, to_json, write_text
 
 TIMEOUT_SECONDS = 900
-
-
-def agent_is_ready() -> bool:
-    """True once agent/run.py accepts the two options the contract describes."""
-    try:
-        code = (ROOT / "agent" / "run.py").read_text(encoding="utf-8")
-    except OSError:
-        return False
-    return "--reviewer-comment" in code and "--previous" in code
 
 
 def rerun_agent(package: dict[str, Any], comment: str) -> dict[str, Any]:
     """Create the next version of a sent-back package and return it."""
     if package["status"] != "sent_back":
         raise RuntimeError("Only a package that was sent back can be run again.")
-    if not agent_is_ready():
-        return _stub(package, comment)
 
     folder = folder_for(package["incident_id"])
     trace_path = ROOT / package["trace_path"]
@@ -60,13 +46,3 @@ def rerun_agent(package: dict[str, Any], comment: str) -> dict[str, Any]:
         lines = [x for x in (done.stderr or done.stdout).splitlines() if x.strip()]
         raise RuntimeError("The agent did not create a new version. " + (lines[-1] if lines else ""))
     return new
-
-
-def _stub(package: dict[str, Any], comment: str) -> dict[str, Any]:
-    """STUB – replace after merge. Repeats the old answer, clearly marked. No AI is used."""
-    recommendation = copy.deepcopy(package["recommendation"])
-    old = str(recommendation.get("summary") or "").split(" | Earlier summary: ")[-1]
-    recommendation["summary"] = (f"STUB RE-RUN, no AI was used. Reviewer asked: {comment}"
-                                 f" | Earlier summary: {old}")
-    return create(package["incident_id"], package["diagnosis"], recommendation,
-                  ROOT / Path(package["trace_path"]), package["usage"])
