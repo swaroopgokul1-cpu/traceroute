@@ -11,7 +11,14 @@ OPTIONS = {
     "browser.gatherUsageStats": "false",
     "client.toolbarMode": "minimal",
     "theme.base": "light",
-    "theme.primaryColor": "#1f4e8c",
+    "theme.primaryColor": "#0B6E6E",
+    "theme.backgroundColor": "#F4F7FA",
+    "theme.secondaryBackgroundColor": "#E8EEF4",
+    "theme.textColor": "#18233A",
+    "theme.borderColor": "#C9D2DF",
+    "theme.baseRadius": "6px",
+    "theme.font": "'Segoe UI', system-ui, sans-serif",
+    "theme.headingFont": "Bahnschrift, 'DIN Alternate', 'Roboto Condensed', 'Segoe UI', sans-serif",
 }
 
 if __name__ == "__main__":

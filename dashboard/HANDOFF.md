@@ -31,7 +31,8 @@ Inject before the presentation starts, so the alert is ready. If something fails
 
 | File | What it does |
 |---|---|
-| `app.py` | The incident list and the incident page |
+| `app.py` | The home page and the incident page |
+| `ui.py` | Colours, plain-language names for failure types and services, and the tracking line |
 | `decision.py` | Approve, Reject and Send back |
 | `demo.py`, `lab.py` | The live demo panel and the jobs behind its buttons |
 | `data.py` | Reads packages and traces |
