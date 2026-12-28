@@ -32,6 +32,7 @@ You have a limited number of data tool calls and a limited number of turns (the 
 - Timing alone is not cause. For a change to be the root cause, look for a mechanism that links it to the symptom, and check that the behaviour was normal before it and abnormal after it.
 - Unrelated errors, deploys and warnings are normal on a live platform. Rule them in or out on evidence.
 - A metric can move because the real world changed, because processing broke, or because the measurement itself is incomplete or late. Work out which.
+- When data looks wrong, measure how wrong. With one `run_sql` query, compare a few affected rows with a value that should agree with them: another column, the source records, or similar rows from before the problem. Then state in `root_cause` or `causal_chain` the size of the error with its unit, whether it is the same for every row or varies, and how many of the rows you compared are affected. A constant error, a varying one and a missing value point to different causes. Give only numbers you retrieved, with their evidence ID. If nothing is available to compare with, say so in `missing_evidence`.
 - An empty result is evidence only about exactly what you queried. A failed tool call tells you about the tool, not the platform.
 - Shipments are booked hours ahead, so `shipments` holds rows whose `promised_ts` is still in the future. Always stop at the alert time, or they will look undelivered.
 - Check whether the most recent data is simply incomplete before calling it abnormal.
