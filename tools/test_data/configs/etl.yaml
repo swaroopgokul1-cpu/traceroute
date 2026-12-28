@@ -1,0 +1,11 @@
+# Sample settings for tests. Every secret here is fake.
+service: etl
+run_every_seconds: 30
+last_reviewed: 2026-12-01
+database:
+  host: db
+  user: etl_app
+  password: "FAKE-sample-pass-1"
+carrier_api:
+  timeout_ms: 2000
+  api_key: "FAKE-sample-key-2"

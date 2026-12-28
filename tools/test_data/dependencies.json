@@ -1,0 +1,6 @@
+{
+  "db": [],
+  "carrier_api": [],
+  "ingestion": ["db"],
+  "etl": ["db", "ingestion", "carrier_api"]
+}

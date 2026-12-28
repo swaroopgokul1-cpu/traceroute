@@ -3,6 +3,7 @@ import copy
 import threading
 
 from tools.masking import mask
+from tools.suspicious import is_suspicious
 
 MAX_TEXT_CHARS = 2000
 
@@ -23,7 +24,13 @@ class EvidenceStore:
         self._lock = threading.Lock()
 
     def add(self, tool, args, result):
-        """Mask, number and store a result. Returns the wrapped record."""
+        """Mask, number and store a result. Returns the wrapped record.
+
+        The record also has "suspicious_content": True if the result contains text
+        that reads like an order to the AI. Otherwise that key is left out.
+        """
+        # Check the full text: shortening could cut the suspicious part off.
+        suspicious = is_suspicious(result)
         # Mask first: shortening first could cut a secret in half and hide it
         # from the masking patterns.
         args, result = _shorten(mask(args)), _shorten(mask(result))
@@ -31,6 +38,8 @@ class EvidenceStore:
             evidence_id = f"E{len(self._items) + 1}"
             self._items[evidence_id] = {
                 "evidence_id": evidence_id, "tool": tool, "args": args, "result": result}
+            if suspicious:
+                self._items[evidence_id]["suspicious_content"] = True
             return copy.deepcopy(self._items[evidence_id])
 
     def get(self, evidence_id):
