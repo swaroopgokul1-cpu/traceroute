@@ -120,7 +120,7 @@ record = call_tool("run_sql", {"query": "SELECT count(*) FROM shipments"})
 
 ## Score the agent
 
-Needs Docker, an AI key in `.env`, and everyone's code merged. **It resets the platform.** Allow about 8 minutes and up to 12 AI calls for each incident.
+Needs Docker and an AI key in `.env`. **It resets the platform.** Allow about 8 minutes and up to 12 AI calls for each incident.
 
 ```
 python -m eval.run_eval --runs 3                 # 3 secret random incidents
@@ -133,9 +133,9 @@ python -m eval.run_eval --faults schema_change   # only the ones you name
 - `--sample` writes invented numbers to `traces/eval_sample.md`. Never present those as real.
 - Level 1 scores are in `eval/results_level1.md`. `eval.run` and `eval.live` still write there.
 
-## Not finished
+## Latest scores
 
-- `eval.run_eval` has been run on the live platform. The scores are in `eval/results.md`. Two runs with an earlier agent are in `eval/results_earlier_agent.md`.
+The final agent ran once on each of the 12 kinds of fault: 11 detected, 9 fully right. See `eval/results.md`, with the traces in `submission/evaluation/`. Two runs with an earlier agent are in `eval/results_earlier_agent.md`.
 
 ## Known issues
 

@@ -2,7 +2,7 @@
 
 A simulated parcel network: 10 hubs, about 2 scans a second on average, and 72 hours of healthy history on first start.
 
-Owner: Gokul. Branch: `feature/platform-v2`.
+Owner: Gokul. Merged into `main`.
 
 `generator` (sends scans) → `ingestion` (sets `ingested_ts`) → `etl` (fills `eta_ts` and `delivered_ts`) → `alert` (raises alerts)
 

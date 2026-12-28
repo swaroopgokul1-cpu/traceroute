@@ -1,6 +1,6 @@
 # Dashboard handoff
 
-Owner: Hrithik. Branch: `feature/approval-ui`.
+Owner: Hrithik. Merged into `main`.
 
 A Streamlit page for reviewing incidents and running the live demo.
 

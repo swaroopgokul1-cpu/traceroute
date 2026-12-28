@@ -1,6 +1,6 @@
 # Approval gate handoff
 
-Owner: Hrithik. Branch: `feature/approval-ui`.
+Owner: Hrithik. Merged into `main`.
 
 The agent's work ends when it saves an approval package with status `pending`. A person then
 approves it, rejects it or sends it back. Nothing here ever applies a fix.

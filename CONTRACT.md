@@ -130,10 +130,10 @@ Run all of these from the repo root.
 
 | Command | Who |
 |---|---|
-| `python platform/inject.py <fault>` | Gokul |
+| `python platform/inject.py <fault>` (Level 1 faults) or `python platform/inject_fault.py <fault>` (all 12) | Gokul |
 | `python -m agent.run --alert <file> [--reviewer-comment "<text>"] [--previous <package.json>]` (the file holds one alert) | Jai |
 | `python -m approval.decide --incident <id> --decision approve\|reject\|send_back --reviewer <name> --comment "<text>"` | Hrithik |
-| `python -m eval.run` | Raghav |
+| `python -m eval.run_eval` (`python -m eval.run` is the Level 1 version) | Raghav |
 | `make up`, `make down`, `make reset`, `make inject FAULT=<name>`, `make random-incident`, `make demo`, `make dashboard`, `make eval`, `make test` | Gokul |
 
 ## AI model

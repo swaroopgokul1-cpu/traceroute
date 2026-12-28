@@ -7,7 +7,7 @@ Team **Dark Shadows** · IITM FedEx SMART Center Hackathon, Shaastra 2027, Level
 | What the judges need | Where |
 |---|---|
 | Demo video | TODO link |
-| Presentation | TODO link |
+| Presentation | [`docs/PRESENTATION.pdf`](docs/PRESENTATION.pdf) |
 | Design document | [`docs/DESIGN.pdf`](docs/DESIGN.pdf) |
 | Approval packages and reasoning traces | [`submission/`](submission/) |
 | Usage declaration | [`submission/USAGE_DECLARATION.md`](submission/USAGE_DECLARATION.md) |
@@ -268,7 +268,7 @@ make test
 | Secrets or personal data leak | Tool results are masked before the AI or the trace sees them. |
 | Invented evidence | Code rejects any evidence ID that doesn't exist or came from a failed call. |
 | Overconfidence | Below 0.5 confidence, or without valid evidence, the result is marked inconclusive and lists what is missing. |
-| A real incident dismissed too early | Code refuses a dismissal until the basic checks are done, then challenges it once. If the checks can't be done, the result is marked inconclusive. |
+| A real incident dismissed too early | Code refuses a dismissal until the basic checks are done, then challenges it once. It must be tested with a new query, or the result is marked inconclusive. |
 | Tuning to known incidents | The agent and prompts contain no incident-specific answers. True causes are kept in `eval/ground_truth/`, which no tool can read. |
 
 **Limitations**
@@ -292,7 +292,7 @@ traceroute/
 ├── dashboard/     The page: try it live, read plans and decide
 ├── eval/          Scoring and results
 ├── tests/         Safety and tool tests
-├── docs/          Design document
+├── docs/          Design document and presentation
 ├── submission/    Real approval packages, reasoning traces, usage declaration
 ├── alerts/ logs/ traces/ approvals/    Made while running (not committed)
 ├── CONTRACT.md    Shared formats and rules
