@@ -101,12 +101,13 @@ def build_report(alert: dict[str, Any], outcome: Outcome, evidence: dict[str, di
     out += _recommendation(outcome.recommendation, outcome.plan_check)
 
     out += ["", "## Evidence", ""]
-    for eid in d["evidence_ids"]:
+    shown = {*d["evidence_ids"], *outcome.recommendation["evidence_ids"]}   # the plan may cite more, such as a count
+    for eid in sorted((e for e in shown if e in evidence), key=lambda e: int(e[1:])):
         record = evidence[eid]
         flag = " (contains suspicious text, not trusted)" if record.get("suspicious_content") else ""
         out += [f"### {eid}: {record['tool']}{flag}", "", "Arguments:", "", _code(record["args"]), "",
                 "Result:", "", _code(record["result"]), ""]
-    if not d["evidence_ids"]:
+    if not shown:
         out += ["No evidence is cited.", ""]
 
     out += ["## Run details", "",
