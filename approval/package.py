@@ -23,13 +23,9 @@ SUMMARY_CHARS = 220
 
 
 # ---------------------------------------------------------------- the one function Jai calls
-def create(
-    incident_id: str,
-    diagnosis: dict[str, Any],
-    recommendation: dict[str, Any] | None,
-    trace_path: str | Path,
-    usage: dict[str, Any],
-) -> dict[str, Any]:
+
+def create(incident_id: str, diagnosis: dict[str, Any], recommendation: dict[str, Any] | None,
+           trace_path: str | Path, usage: dict[str, Any]) -> dict[str, Any]:
     """Save a new pending package and return it.
 
     If the incident already has a package, this one becomes version + 1. The old version is
@@ -65,6 +61,7 @@ def create(
 
 
 # ---------------------------------------------------------------- loading and saving
+
 def folder_for(incident_id: str) -> Path:
     """The incident's folder. Refuses names that could point somewhere else on the disk."""
     if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]{0,99}", str(incident_id)):
@@ -83,7 +80,7 @@ def save(package: dict[str, Any]) -> None:
     folder = folder_for(package["incident_id"])
     write_text(folder / "package.md", to_markdown(package))
     write_text(folder / "package.json", to_json(package))
-    ignore = APPROVALS / ".gitignore"  # packages are run output, so keep them out of Git
+    ignore = APPROVALS / ".gitignore"      # packages are run output, so keep them out of Git
     if not ignore.exists():
         ignore.write_text("*\n", encoding="utf-8")
 
@@ -111,6 +108,7 @@ def short_path(path: Path) -> str:
 
 
 # ---------------------------------------------------------------- evidence
+
 def cited_ids(*parts: Any) -> list[str]:
     """Every evidence ID mentioned in the diagnosis and recommendation: E1, E2, E10 ..."""
     found: set[str] = set()
@@ -139,30 +137,17 @@ def collect_evidence(ids: list[str], trace_path: Path) -> list[dict[str, str]]:
         events = json.loads(trace_file.read_text(encoding="utf-8")).get("events", [])
     except (OSError, ValueError, AttributeError):
         events = []
-    calls = {
-        e["evidence_id"]: e
-        for e in events
-        if isinstance(e, dict) and e.get("type") == "tool_call" and e.get("evidence_id")
-    }
+    calls = {e["evidence_id"]: e for e in events
+             if isinstance(e, dict) and e.get("type") == "tool_call" and e.get("evidence_id")}
     rows = []
     for evidence_id in ids:
         call = calls.get(evidence_id)
         if call:
-            rows.append(
-                {
-                    "evidence_id": evidence_id,
-                    "tool": str(call.get("tool")),
-                    "short_summary": mask(summarise(call)),
-                }
-            )
+            rows.append({"evidence_id": evidence_id, "tool": str(call.get("tool")),
+                         "short_summary": mask(summarise(call))})
         else:
-            rows.append(
-                {
-                    "evidence_id": evidence_id,
-                    "tool": "not found",
-                    "short_summary": "NOT IN THE TRACE: treat this claim as unsupported.",
-                }
-            )
+            rows.append({"evidence_id": evidence_id, "tool": "not found",
+                         "short_summary": "NOT IN THE TRACE: treat this claim as unsupported."})
     return rows
 
 
@@ -185,10 +170,8 @@ def summarise(call: dict[str, Any]) -> str:
         problems = [r for r in rows if r.get("level") in ("ERROR", "WARN")]
         example = (problems or rows)[-1]
         text = example.get("message") or example.get("_notice") or ""
-        return shorten(
-            f"{args.get('service')} log: {len(rows)} lines, {len(problems)} "
-            f"warnings or errors. Example: {text}"
-        )
+        return shorten(f"{args.get('service')} log: {len(rows)} lines, {len(problems)} "
+                       f"warnings or errors. Example: {text}")
     failed = [r for r in rows if r.get("error") or r.get("status") == "failed"]
     label, row = ("Failed one", failed[0]) if failed else ("Last", rows[-1])
     return shorten(f"{count}. {label}: " + ", ".join(f"{k}={v}" for k, v in row.items()))
@@ -196,10 +179,11 @@ def summarise(call: dict[str, Any]) -> str:
 
 def shorten(text: str) -> str:
     text = " ".join(text.split())
-    return text if len(text) <= SUMMARY_CHARS else text[: SUMMARY_CHARS - 3] + "..."
+    return text if len(text) <= SUMMARY_CHARS else text[:SUMMARY_CHARS - 3] + "..."
 
 
 # ---------------------------------------------------------------- the readable report
+
 STATUS_TEXT = {
     "pending": "PENDING: waiting for a human decision",
     "approved": "APPROVED: for a human to apply manually. Nothing was changed by the agent.",
@@ -258,116 +242,66 @@ def to_markdown(package: dict[str, Any]) -> str:
     d, r = package["diagnosis"], package["recommendation"]
     impact = r.get("impact") if isinstance(r.get("impact"), dict) else {}
     verdict = "Real incident" if d.get("is_real_incident") else "Not a real incident"
-    out = [
-        f"# Approval package: {clean(package['incident_id'])}",
-        "",
-        "> **Advisor only: no changes are ever applied.** A human must review this and make "
-        "any change by hand.",
-        "",
-        f"**Status:** {STATUS_TEXT.get(package['status'], clean(package['status']))}",
-        "",
-        f"Version {package['version']}, created {package['created_ts']}",
-        "",
-        "## Summary",
-        "",
-        clean(r.get("summary") or d.get("root_cause")),
-        "",
-        "## What, where and why",
-        "",
-    ]
-    out += table(
-        ["Question", "Answer"],
-        [
-            ["What", f"{verdict}: {d.get('failure_class')}, severity {d.get('severity')}"],
-            ["Where", d.get("affected_component")],
-            ["When it began", d.get("incident_start_ts") or "not established"],
-            ["Why", d.get("root_cause")],
-            ["Confidence in the diagnosis", percent(d.get("confidence"))],
-        ],
-    )
+    out = [f"# Approval package: {clean(package['incident_id'])}", "",
+           "> **Advisor only: no changes are ever applied.** A human must review this and make "
+           "any change by hand.", "",
+           f"**Status:** {STATUS_TEXT.get(package['status'], clean(package['status']))}", "",
+           f"Version {package['version']}, created {package['created_ts']}", "",
+           "## Summary", "", clean(r.get("summary") or d.get("root_cause")), "",
+           "## What, where and why", ""]
+    out += table(["Question", "Answer"], [
+        ["What", f"{verdict}: {d.get('failure_class')}, severity {d.get('severity')}"],
+        ["Where", d.get("affected_component")],
+        ["When it began", d.get("incident_start_ts") or "not established"],
+        ["Why", d.get("root_cause")],
+        ["Confidence in the diagnosis", percent(d.get("confidence"))]])
 
     chain = dicts(d.get("causal_chain"))
     if chain:
         out += ["", "**From cause to symptom:**", ""]
-        out += [
-            f"{n}. {clean(c.get('claim'))} ({clean(listed(c.get('evidence_ids')))})"
-            for n, c in enumerate(chain, 1)
-        ]
+        out += [f"{n}. {clean(c.get('claim'))} ({clean(listed(c.get('evidence_ids')))})"
+                for n, c in enumerate(chain, 1)]
     if d.get("missing_evidence"):
         out += ["", "**Evidence still missing:**", ""] + bullets(d["missing_evidence"])
 
     out += ["", "## Evidence", ""]
-    out += table(
-        ["ID", "Tool", "What it showed"],
-        [[e["evidence_id"], e["tool"], e["short_summary"]] for e in package["evidence"]],
-    )
+    out += table(["ID", "Tool", "What it showed"],
+                 [[e["evidence_id"], e["tool"], e["short_summary"]] for e in package["evidence"]])
 
-    out += [
-        "",
-        "## Recommended fix (text only, never executed)",
-        "",
-        f"Confidence in this recommendation: {percent(r.get('confidence'))}",
-    ]
+    out += ["", "## Recommended fix (text only, never executed)", "",
+            f"Confidence in this recommendation: {percent(r.get('confidence'))}"]
     for action in dicts(r.get("proposed_actions")):
-        out += [
-            "",
-            f"**Step {clean(action.get('step'))}: {clean(action.get('description'))}**",
-            "",
-            f"Target: {clean(action.get('target_component'))}. "
-            f"Type of change: {clean(action.get('change_type'))}.",
-        ]
+        out += ["", f"**Step {clean(action.get('step'))}: {clean(action.get('description'))}**", "",
+                f"Target: {clean(action.get('target_component'))}. "
+                f"Type of change: {clean(action.get('change_type'))}."]
         if action.get("proposed_change_text"):
             out += [""] + code_block(action["proposed_change_text"])
     if not dicts(r.get("proposed_actions")):
         out += ["", "No action is proposed."]
 
     out += ["", "## Risks", ""]
-    out += table(
-        ["Risk", "Likelihood", "How to reduce it"],
-        [[x.get("risk"), x.get("likelihood"), x.get("mitigation")] for x in dicts(r.get("risks"))],
-    )
+    out += table(["Risk", "Likelihood", "How to reduce it"],
+                 [[x.get("risk"), x.get("likelihood"), x.get("mitigation")] for x in dicts(r.get("risks"))])
     out += ["", "## Impact", ""]
-    out += table(
-        ["Area", "Expected impact"],
-        [
-            ["Components", listed(impact.get("affected_components"))],
-            ["Hubs or packages", listed(impact.get("affected_hubs_or_packages"))],
-            ["Downtime", impact.get("expected_downtime")],
-            ["Business", impact.get("business_impact")],
-        ]
-        if impact
-        else [],
-    )
+    out += table(["Area", "Expected impact"], [
+        ["Components", listed(impact.get("affected_components"))],
+        ["Hubs or packages", listed(impact.get("affected_hubs_or_packages"))],
+        ["Downtime", impact.get("expected_downtime")],
+        ["Business", impact.get("business_impact")]] if impact else [])
     out += ["", "## How to check that it worked", ""] + numbered(r.get("validation_approach"))
     out += ["", "## How to undo it (rollback)", ""] + numbered(r.get("rollback_plan"))
     out += ["", "## Alternatives considered", ""]
-    out += table(
-        ["Option", "Why it was not chosen"],
-        [[x.get("option"), x.get("why_not_chosen")] for x in dicts(r.get("alternatives_considered"))],
-    )
+    out += table(["Option", "Why it was not chosen"], [
+        [x.get("option"), x.get("why_not_chosen")] for x in dicts(r.get("alternatives_considered"))])
 
     out += ["", "## Human decisions", ""]
-    out += (
-        table(
-            ["Time (UTC)", "Reviewer", "Decision", "Comment"],
-            [
-                [h.get("ts"), h.get("reviewer"), h.get("decision"), h.get("comment") or "none"]
-                for h in package["history"]
-            ],
-        )
-        if package["history"]
-        else ["None yet."]
-    )
+    out += table(["Time (UTC)", "Reviewer", "Decision", "Comment"], [
+        [h.get("ts"), h.get("reviewer"), h.get("decision"), h.get("comment") or "none"]
+        for h in package["history"]]) if package["history"] else ["None yet."]
     usage = package["usage"]
-    out += [
-        "",
-        "---",
-        "",
-        f"Model: {clean(usage.get('model'))}. Tool calls: {clean(usage.get('tool_calls'))}. "
-        f"Tokens in: {clean(usage.get('input_tokens'))}. Tokens out: "
-        f"{clean(usage.get('output_tokens'))}.",
-        "",
-        f"Full reasoning trace: {clean(package['trace_path'])}",
-        "",
-    ]
+    out += ["", "---", "",
+            f"Model: {clean(usage.get('model'))}. Tool calls: {clean(usage.get('tool_calls'))}. "
+            f"Tokens in: {clean(usage.get('input_tokens'))}. Tokens out: "
+            f"{clean(usage.get('output_tokens'))}.", "",
+            f"Full reasoning trace: {clean(package['trace_path'])}", ""]
     return "\n".join(out)

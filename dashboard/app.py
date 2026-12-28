@@ -79,7 +79,7 @@ def incident_list(items: list[dict[str, Any]]) -> None:
     st.header("Incidents")
     if not items:
         st.info("There are no incidents yet. Use the live demo buttons, or make a sample with: "
-                "python -m approval.samples.demo_package")
+                "python -m approval.samples.load")
         return
     waiting = sum(p.get("status") == "pending" for p in items)
     st.caption(f"{len(items)} in total, {waiting} waiting for a human decision")
