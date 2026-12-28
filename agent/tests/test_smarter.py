@@ -31,6 +31,7 @@ def test_unchecked_upstream_services_are_named():
     run = upgraded([MAP, record("read_logs", service="ingestion")])
     text, is_error = run._submit(CAUSE)
     assert is_error and "carrier_api" in text and "ingestion" not in text
+    assert "keep your conclusion" in text       # a healthy service must not become the answer
 
 
 def test_reading_the_map_is_not_enough():

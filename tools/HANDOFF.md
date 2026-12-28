@@ -135,7 +135,7 @@ python -m eval.run_eval --faults schema_change   # only the ones you name
 
 ## Not finished
 
-- `eval.run_eval` has not been run on the live platform yet. It has been tested with a pretend platform, and on a run of the agent with a fake AI.
+- `eval.run_eval` has been run on the live platform. The scores are in `eval/results.md`. Two runs with an earlier agent are in `eval/results_earlier_agent.md`.
 
 ## Known issues
 

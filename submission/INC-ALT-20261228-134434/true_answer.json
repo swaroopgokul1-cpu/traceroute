@@ -1,0 +1,9 @@
+{
+  "fault": "timezone_code_bug",
+  "is_real_incident": true,
+  "failure_class": "code_regression",
+  "affected_component": "etl",
+  "cause": "after the release 'Make delivery times easier to read for support', delivered_ts is saved in India time but marked as UTC, so deliveries look 5.5 hours late",
+  "start_ts": "2026-12-28T13:38:43Z"
+}
+

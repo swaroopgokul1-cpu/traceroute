@@ -86,6 +86,16 @@ def plain_text(value: Any) -> str:
     return re.sub(r'\\+(["\'])', r"\1", value).strip() if isinstance(value, str) else ""
 
 
+def as_number(value: Any) -> Any:
+    """Some models write a number as text, such as "0.9". Anything else is returned unchanged."""
+    if isinstance(value, str):
+        try:
+            return float(value)
+        except ValueError:
+            return value
+    return value
+
+
 def to_iso(value: datetime) -> str:
     if value.tzinfo is None:
         value = value.replace(tzinfo=timezone.utc)
@@ -193,7 +203,8 @@ def build_tool_schemas(failure_classes: list[str],
         _tool("submit_diagnosis", "Submit the final diagnosis for verification.",
               {"is_real_incident": {"type": "boolean"}, "failure_class": fclass,
                "severity": severity,
-               "affected_component": _text("The service, table or job where the root cause lies"),
+               "affected_component": _text("Where the root cause lies: the service, table or job, "
+                                           "or the hub ID if one hub failed"),
                "incident_start_ts": start_ts,
                "root_cause": _text("What went wrong, where and why. If not established, the leading explanation."),
                "causal_chain": _list(_obj({"claim": _text("One step from cause to symptom"),

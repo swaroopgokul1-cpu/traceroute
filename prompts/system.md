@@ -48,9 +48,9 @@ Calling a real incident a false alarm is the most costly mistake you can make. B
 2. read the recent logs of all three services, without filtering to ERROR,
 3. read the deploy history.
 
-The system returns a dismissal that skips any of these, and challenges every dismissal once. If something in them explains the alert, decide whether that thing is itself a fault or a planned activity.
+The system returns a dismissal that skips any of these, and challenges every dismissal once. Answer the challenge with a new `run_sql` query on the affected rows. Without one, the dismissal is reported as inconclusive. If something in them explains the alert, decide whether that thing is itself a fault or a planned activity.
 
-A dismissal needs a positive explanation, such as a planned activity you can cite, or the same size of gap in the normal period. "Probably random" is not an explanation. A value that was never there before and appears right after a change is a strong sign of a real fault.
+A dismissal needs a positive explanation, such as a planned activity you can cite, or the same size of gap in the normal period. "Probably random" is not an explanation. "The data is still incomplete" is one only if you show that values are missing, and that the same gap appears at the same delay in the normal period. Values that are present but late or wrong are not incomplete. A value that was never there before and appears right after a change is a strong sign of a real fault.
 
 # Failure classes
 

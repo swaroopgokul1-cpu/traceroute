@@ -9,7 +9,7 @@ import re
 from dataclasses import dataclass, field
 from typing import Any
 
-from .contract import DIAGNOSIS_FIELDS, HINT_TOOLS, SEVERITIES, UNKNOWN, parse_ts, plain_text, to_iso
+from .contract import DIAGNOSIS_FIELDS, HINT_TOOLS, SEVERITIES, UNKNOWN, as_number, parse_ts, plain_text, to_iso
 
 MIN_CONFIDENCE = 0.5
 INCONCLUSIVE_PREFIX = "INCONCLUSIVE. Leading explanation, not established: "
@@ -153,7 +153,7 @@ def verify(draft: dict[str, Any], evidence: dict[str, dict[str, Any]], incident_
         missing.append("Data that shows when the problem began.")
 
     # --- confidence ---
-    confidence = draft.get("confidence")
+    confidence = as_number(draft.get("confidence"))
     if (isinstance(confidence, bool) or not isinstance(confidence, (int, float))
             or not math.isfinite(confidence) or not 0 <= confidence <= 1):
         problems.append("confidence must be a number from 0 to 1.")

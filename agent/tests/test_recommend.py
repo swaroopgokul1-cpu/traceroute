@@ -65,3 +65,20 @@ def test_messy_drafts_do_not_crash():
     for draft in ({}, {"risks": "x", "impact": [], "proposed_actions": [1, {}], "confidence": "high"}):
         saved = format_recommendation("INC-1", draft)
         assert list(saved) == RECOMMENDATION_FIELDS and saved["proposed_actions"] == []
+
+
+def test_a_late_dismissal_is_challenged_and_can_still_be_corrected(tmp_path):
+    """With few turns left, the challenge used to be skipped and a real incident was missed."""
+    window = {"start_ts": "2026-12-22T09:00:00Z", "end_ts": "2026-12-22T10:00:00Z"}
+    checks = [("run_sql", {"query": "SELECT 1"}), ("get_deploy_history", window),
+              *(("read_logs", {"service": s, **window}) for s in ("generator", "ingestion", "etl"))]
+    dismissal = {**submit()[1], "is_real_incident": False, "failure_class": "false_alarm",
+                 "severity": "none", "confidence": "0.9"}
+    look = [("run_sql", {"query": "SELECT count(*) FROM shipments"})]
+    with FakeGemini([*SOLVED, *[INVESTIGATE[:1]] * 4, checks, [("submit_diagnosis", dismissal)],
+                     look, [submit()], RECOMMEND]) as api:
+        done, files = run_cli(api, tmp_path)
+    assert done.returncode == 0 and api.violations == [] and len(api.requests) == 12
+    assert "Every dismissal is challenged once" in json.dumps(api.requests[9])
+    assert json.loads(files["diagnosis.json"])["is_real_incident"] is True
+    assert json.loads(files["usage.json"])["finished_because"] == "recommendation submitted"
