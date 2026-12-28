@@ -75,6 +75,14 @@ def test_the_agent_counts_then_improves_the_plan(tmp_path):
     assert "240 parcels" in files["recommendation.json"]
 
 
+def test_the_report_shows_evidence_that_only_the_plan_cites(tmp_path):
+    count = [("run_sql", {"query": "SELECT count(DISTINCT package_id) AS late_parcels FROM scan_events"})]
+    with FakeGemini([*SOLVED, count, [("submit_recommendation", {**PLAN, "evidence_ids": ["E3", "E7"]})]]) as api:
+        _, files = run_cli(api, tmp_path)
+    assert "E7" not in json.loads(files["diagnosis.json"])["evidence_ids"]
+    assert "### E7: run_sql" in files["report.md"] and "late_parcels" in files["report.md"]
+
+
 def test_it_is_asked_only_once_and_a_doubtful_undo_step_is_flagged(tmp_path):
     bad = [("submit_recommendation", {**PLAN, "rollback_plan": ["Set consumer_workers back to 2"]})]
     with FakeGemini([*SOLVED, bad, bad]) as api:

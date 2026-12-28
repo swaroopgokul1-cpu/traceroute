@@ -4,7 +4,6 @@ It shows what the agent found and suggested. It never applies a fix.
 """
 from __future__ import annotations
 
-import re
 import sys
 from pathlib import Path
 from typing import Any
@@ -15,89 +14,68 @@ ROOT = Path(__file__).resolve().parent.parent
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from approval.package import dicts, listed, percent  # noqa: E402
+from approval.package import dicts, listed  # noqa: E402
 from dashboard import data  # noqa: E402
-from dashboard.decision import show_decision_panel, show_message  # noqa: E402
+from dashboard.decision import show_decision_panel  # noqa: E402
 from dashboard.demo import show_demo_panel  # noqa: E402
+from dashboard.ui import (CSS, HEADER, how_sure, kind, place, safe, show_facts, show_list,  # noqa: E402
+                          show_status, show_stops, sources, when, words)
 
-STATUS = {      # status: (text, colour, icon)
-    "pending": ("Waiting for a decision", "orange", ":material/hourglass_top:"),
-    "approved": ("Approved for a human to apply", "green", ":material/check_circle:"),
-    "rejected": ("Rejected", "red", ":material/cancel:"),
-    "sent_back": ("Sent back to the agent", "blue", ":material/undo:"),
-}
 DECISIONS = {"approve": "Approved", "reject": "Rejected", "send_back": "Sent back"}
-SEVERITY = {"critical": "red", "high": "red", "medium": "orange", "low": "blue", "none": "gray"}
+LIKELY = {"high": "red", "medium": "orange", "low": "blue"}
 MAX_ROWS = 200
+GLOSSARY = """
+- **Incident:** something in the parcel system stopped working as it should.
+- **Alert:** an automatic message that says a number looks wrong. It does not say why.
+- **Agent:** an AI that looks for the cause. It can read the system but cannot change it.
+- **Proof (E1, E2 ...):** the exact logs or data the agent looked at. Open them to check its work.
+- **Rollback:** how to undo a fix if it makes things worse.
+- **Delivery updates (etl):** the program that turns parcel scans into delivery times.
+- **Scan intake (ingestion):** the program that receives scans from the hubs.
+"""
 
 
-# ---------------------------------------------------------------- small helpers
+# ---------------------------------------------------------------- page 1: home
 
-def safe(value: Any, empty: str = "Not stated") -> str:
-    """Plain text only: logs and AI text cannot add links, pictures or formatting."""
-    text = " ".join(str("" if value is None else value).split())
-    text = re.sub(r"(?<=:)(?=//)|(?<=www)(?=\.)", "\u200b", text, flags=re.I)     # stops automatic links
-    return re.sub(r"([!-/:-@\[-`{-~])", r"\\\1", text) or empty
+def home_page(items: list[dict[str, Any]]) -> None:
+    st.title("What broke, and what should we do?")
+    st.markdown("When a parcel system goes wrong, TraceRoute finds the cause, shows its proof and "
+                "suggests a fix. You make the final decision.")
+    show_demo_panel()
 
-
-def words(value: Any) -> str:
-    """config_change -> Config change"""
-    return str(value or "not stated").replace("_", " ").capitalize()
-
-
-def when(value: Any) -> str:
-    """2026-12-24T08:17:03Z -> 24 Dec 2026, 08:17:03 UTC"""
-    found = re.match(r"(\d{4})-(\d\d)-(\d\d)T(\d\d:\d\d:\d\d)", str(value or ""))
-    if not found:
-        return "Not established"
-    months = "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split()
-    year, month, day, clock = found.groups()
-    return f"{int(day)} {months[int(month) - 1]} {year}, {clock} UTC"
-
-
-def show_status(status: str) -> None:
-    text, colour, icon = STATUS.get(status, (words(status), "gray", None))
-    st.badge(text, color=colour, icon=icon)
-
-
-def show_list(items: Any, numbered: bool = False) -> None:
-    items = [items] if isinstance(items, str) else items or []
+    waiting = [p for p in items if p.get("status") in ("pending", "sent_back")]
+    closed = [p for p in items if p not in waiting]
+    st.header(f"Needs your decision ({len(waiting)})")
+    if not waiting:
+        st.markdown("Nothing is waiting for you.")
+    for item in waiting:
+        incident_row(item, "Review")
+    if closed:
+        st.header(f"Already decided ({len(closed)})")
+        for item in closed:
+            incident_row(item, "View")
     if not items:
-        st.caption("Not provided.")
-    st.markdown("\n".join(f"{n}. {safe(i)}" if numbered else f"- {safe(i)}"
-                          for n, i in enumerate(items, 1)))
+        st.caption("To see examples, run: python -m approval.samples.load")
+    with st.expander("New here? What the words mean", icon=":material/help:"):
+        st.markdown(GLOSSARY)
 
 
-def cites(ids: Any) -> str:
-    ids = [str(i) for i in ids or []]
-    return f" :gray[({safe(', '.join(ids))})]" if ids else ""
-
-
-# ---------------------------------------------------------------- page 1: all incidents
-
-def incident_list(items: list[dict[str, Any]]) -> None:
-    st.header("Incidents")
-    if not items:
-        st.info("There are no incidents yet. Use the live demo buttons, or make a sample with: "
-                "python -m approval.samples.load")
-        return
-    waiting = sum(p.get("status") == "pending" for p in items)
-    st.caption(f"{len(items)} in total, {waiting} waiting for a human decision")
-    for item in items:
-        diagnosis = item.get("diagnosis") or {}
-        with st.container(border=True):
-            left, right = st.columns([5, 1], vertical_alignment="center")
-            with left:
-                show_status(item.get("status"))
-                real = diagnosis.get("is_real_incident")
-                title = words(diagnosis.get("failure_class")) if real else "Not a real incident"
-                st.markdown(f"**{safe(title)}** in **{safe(diagnosis.get('affected_component'))}**")
-                st.markdown(safe(diagnosis.get("root_cause")))
-                st.caption(safe(f"{item['incident_id']}, version {item.get('version')}, "
-                                f"{when(item.get('created_ts'))}"))
-            if right.button("Open", key=item["incident_id"], width="stretch"):
-                st.query_params["incident"] = item["incident_id"]
-                st.rerun()
+def incident_row(item: dict[str, Any], label: str) -> None:
+    diagnosis = item.get("diagnosis") or {}
+    with st.container(key=f"row-{item['incident_id']}"):
+        text, action = st.columns([5, 1], vertical_alignment="center")
+        with text:
+            st.markdown(f"#### {safe(kind(diagnosis))}")
+            st.markdown(safe(diagnosis.get("root_cause")))
+            with st.container(horizontal=True, vertical_alignment="center"):
+                if item.get("status") != "pending":      # the heading already says these are waiting
+                    show_status(item.get("status"))
+                name, technical = place(diagnosis.get("affected_component"))
+                st.caption(safe(f"{name}{f' ({technical})' if technical else ''}, {when(item.get('created_ts'))}"))
+        if action.button(label, key=item["incident_id"], width="stretch",
+                         type="primary" if label == "Review" else "secondary"):
+            st.query_params["incident"] = item["incident_id"]
+            st.rerun()
 
 
 # ---------------------------------------------------------------- page 2: one incident
@@ -106,126 +84,112 @@ def incident_page(item: dict[str, Any]) -> None:
     diagnosis, advice = item.get("diagnosis") or {}, item.get("recommendation") or {}
     trace = data.trace_of(item)
 
-    if st.button("All incidents", icon=":material/arrow_back:"):
+    if st.button("All incidents", icon=":material/arrow_back:", type="tertiary"):
         st.query_params.clear()
         st.rerun()
-    st.header(safe(item["incident_id"]))
-    show_status(item.get("status"))
-    st.caption(f"Version {item.get('version')}, created {when(item.get('created_ts'))}")
+    st.title(safe(kind(diagnosis)))
+    with st.container(horizontal=True, vertical_alignment="center"):
+        show_status(item.get("status"))
+        st.caption(safe(f"{item['incident_id']}, version {item.get('version')}, {when(item.get('created_ts'))}"))
 
-    with st.sidebar:
+    main, side = st.columns([2.3, 1], gap="large")
+    with side, st.container(border=True, key="decide"):
         show_decision_panel(item)
-
-    show_alert(data.mask(trace.get("alert")) or {})
-    show_diagnosis(diagnosis)
-    names = ["Recommendation", f"Evidence ({len(item.get('evidence') or [])})", "Timeline",
-             "Reasoning trace", "Decisions"]
-    advice_tab, evidence_tab, timeline_tab, trace_tab, history_tab = st.tabs(names)
-    with advice_tab:
+    with main:
+        show_diagnosis(diagnosis, data.mask(trace.get("alert")) or {})
         show_recommendation(advice)
-    with evidence_tab:
-        show_evidence(item.get("evidence") or [], data.tool_calls(trace))
-    with timeline_tab:
-        show_timeline(diagnosis)
-    with trace_tab:
-        show_trace(trace, item.get("usage") or {})
-    with history_tab:
-        show_history(item.get("history") or [])
+        show_proof(item, trace)
 
 
-def show_alert(alert: dict[str, Any]) -> None:
-    with st.container(border=True):
-        st.markdown(":gray[THE ALERT THAT STARTED IT]")
-        st.markdown(f"**{safe(alert.get('message'), 'The alert could not be read')}**")
-        if alert:
-            st.caption(safe(f"{alert.get('metric')} was {alert.get('value')}, normally "
-                            f"{alert.get('baseline')}. Raised {when(alert.get('ts'))}"))
-
-
-def show_diagnosis(diagnosis: dict[str, Any]) -> None:
-    st.subheader("Diagnosis")
-    what, where, sure = st.columns([3, 2, 2])
-    with what.container(border=True, height="stretch"):
-        st.markdown(":gray[WHAT]")
-        real = diagnosis.get("is_real_incident")
-        st.markdown(f"#### {safe(words(diagnosis.get('failure_class'))) if real else 'Not a real incident'}")
-        severity = str(diagnosis.get("severity") or "none")
-        st.badge(f"Severity: {severity}", color=SEVERITY.get(severity, "gray"))
-    with where.container(border=True, height="stretch"):
-        st.markdown(":gray[WHERE]")
-        st.markdown(f"#### {safe(diagnosis.get('affected_component'))}")
-        st.caption(f"Began {when(diagnosis.get('incident_start_ts'))}")
-    with sure.container(border=True, height="stretch"):
-        st.markdown(":gray[CONFIDENCE]")
-        confidence = diagnosis.get("confidence")
-        st.markdown(f"#### {safe(percent(confidence))}")
-        if isinstance(confidence, (int, float)):
-            st.progress(min(1.0, max(0.0, float(confidence))))
-    with st.container(border=True):
-        st.markdown(":gray[WHY]")
-        st.markdown(safe(diagnosis.get("root_cause")))
-        chain = dicts(diagnosis.get("causal_chain"))
-        if chain:
-            with st.expander("From cause to symptom"):
-                st.markdown("\n".join(f"{n}. {safe(c.get('claim'))}{cites(c.get('evidence_ids'))}"
-                                      for n, c in enumerate(chain, 1)))
-        if diagnosis.get("missing_evidence"):
-            st.warning("The agent says this evidence is still missing:")
-            show_list(diagnosis["missing_evidence"])
+def show_diagnosis(diagnosis: dict[str, Any], alert: dict[str, Any]) -> None:
+    st.header("What happened")
+    where, technical = place(diagnosis.get("affected_component"))
+    sure, number = how_sure(diagnosis.get("confidence"))
+    show_facts([
+        ("Where", where, technical),
+        ("How serious", words(diagnosis.get("severity")), ""),
+        ("Started", when(diagnosis.get("incident_start_ts")), ""),
+        ("How sure is the agent?", sure, number)])
+    st.markdown(f"**Alert:** {safe(alert.get('message'), 'The alert could not be read')}")
+    st.markdown(f"**Cause:** {safe(diagnosis.get('root_cause'))}")
+    chain = dicts(diagnosis.get("causal_chain"))
+    if chain:
+        st.markdown("#### How the problem spread")
+        show_stops([(str(c.get("claim") or "Not stated"), sources(c.get("evidence_ids"))) for c in chain])
+    if diagnosis.get("missing_evidence"):
+        st.warning("The agent says it could not find this evidence:")
+        show_list(diagnosis["missing_evidence"])
 
 
 def show_recommendation(advice: dict[str, Any]) -> None:
+    st.header("Suggested fix")
     if not advice:
         st.info("The agent has not suggested a fix for this incident.")
         return
     st.markdown(safe(advice.get("summary")))
-    st.caption(f"Confidence in this recommendation: {percent(advice.get('confidence'))}")
+    sure, number = how_sure(advice.get("confidence"))
+    st.caption(safe(f"The agent is {sure.lower()} about this advice ({number}). "
+                    "It is only text. TraceRoute never runs it.") if number
+               else "This is only text. TraceRoute never runs it.")
 
-    st.markdown("##### Suggested fix")
-    st.caption("Text for a human to read. TraceRoute never runs it.")
-    for action in dicts(advice.get("proposed_actions")):
-        with st.container(border=True):
-            st.markdown(f"**{safe(action.get('step'))}\\. {safe(action.get('description'))}**")
-            st.caption(safe(f"{words(action.get('change_type'))} change in {action.get('target_component')}"))
-            if action.get("proposed_change_text"):
-                st.code(str(action["proposed_change_text"]), language=None, wrap_lines=True)
-    if not dicts(advice.get("proposed_actions")):
-        st.caption("No action is proposed.")
+    actions = dicts(advice.get("proposed_actions"))
+    for action in actions:
+        st.markdown(f"**Step {safe(action.get('step'))}: {safe(action.get('description'))}**")
+        if action.get("proposed_change_text"):
+            st.code(str(action["proposed_change_text"]), language=None, wrap_lines=True)
+        name, _ = place(action.get("target_component"))
+        st.caption(safe(f"{words(action.get('change_type'))} change in {name}"))
+    if not actions:
+        st.markdown("No action is proposed.")
 
-    st.markdown("##### Risks")
+    st.markdown("#### What could go wrong")
     risks = dicts(advice.get("risks"))
     for risk in risks:
         level = str(risk.get("likelihood") or "not stated")
-        with st.container(border=True):
-            st.badge(f"Likelihood: {level}", color=SEVERITY.get(level, "gray"))
-            st.markdown(f"**{safe(risk.get('risk'))}**")
-            st.markdown(f"How to reduce it: {safe(risk.get('mitigation'))}")
+        st.markdown(f"**{safe(risk.get('risk'))}** :{LIKELY.get(level, 'gray')}-badge[{safe(level)} chance]  \n"
+                    f"To reduce it: {safe(risk.get('mitigation'))}")
     if not risks:
         st.caption("Not provided.")
 
-    st.markdown("##### Impact")
-    impact = advice.get("impact") if isinstance(advice.get("impact"), dict) else {}
-    st.markdown("\n".join([
-        f"- **Components:** {safe(listed(impact.get('affected_components')))}",
-        f"- **Hubs or packages:** {safe(listed(impact.get('affected_hubs_or_packages')))}",
-        f"- **Downtime:** {safe(impact.get('expected_downtime'))}",
-        f"- **Business:** {safe(impact.get('business_impact'))}"]))
-
-    check, undo = st.columns(2)
+    check, undo = st.columns(2, gap="medium")
     with check:
-        st.markdown("##### How to check that it worked")
+        st.markdown("#### How to check that it worked")
         show_list(advice.get("validation_approach"), numbered=True)
     with undo:
-        st.markdown("##### How to undo it")
+        st.markdown("#### How to undo it")
         show_list(advice.get("rollback_plan"), numbered=True)
 
-    st.markdown("##### Other options the agent considered")
+    st.markdown("#### Who is affected")
+    impact = advice.get("impact") if isinstance(advice.get("impact"), dict) else {}
+    st.markdown("\n".join([
+        f"- **Customers and business:** {safe(impact.get('business_impact'))}",
+        f"- **Hubs or packages:** {safe(listed(impact.get('affected_hubs_or_packages')))}",
+        f"- **Parts of the system:** {safe(listed(impact.get('affected_components')))}",
+        f"- **Downtime:** {safe(impact.get('expected_downtime'))}"]))
     others = dicts(advice.get("alternatives_considered"))
-    show_list([f"{o.get('option')}. Not chosen because: {o.get('why_not_chosen')}" for o in others])
+    if others:
+        with st.expander("Other options the agent considered"):
+            for other in others:
+                st.markdown(f"**{safe(other.get('option'))}**  \nNot chosen because: "
+                            f"{safe(other.get('why_not_chosen'))}")
+
+
+def show_proof(item: dict[str, Any], trace: dict[str, Any]) -> None:
+    st.header("Check the agent's work")
+    evidence, history = item.get("evidence") or [], item.get("history") or []
+    tabs = st.tabs([f"Evidence ({len(evidence)})", "Timeline", "Reasoning trace", f"Decisions ({len(history)})"])
+    with tabs[0]:
+        show_evidence(evidence, data.tool_calls(trace))
+    with tabs[1]:
+        show_timeline(item.get("diagnosis") or {})
+    with tabs[2]:
+        show_trace(trace, item.get("usage") or {})
+    with tabs[3]:
+        show_history(history)
 
 
 def show_evidence(evidence: list[dict[str, Any]], calls: dict[str, dict[str, Any]]) -> None:
-    st.caption("Everything the agent's answer is based on. Click an item to see what it really saw.")
+    st.caption("Everything the answer is based on. Open an item to see exactly what the agent saw.")
     if not evidence:
         st.caption("No evidence was cited.")
     for entry in evidence:
@@ -240,7 +204,7 @@ def show_evidence(evidence: list[dict[str, Any]], calls: dict[str, dict[str, Any
             if args.get("query"):
                 st.code(str(args["query"]), language="sql", wrap_lines=True)
             else:
-                st.caption(safe(", ".join(f"{k}: {v}" for k, v in args.items())))
+                st.caption(safe(", ".join(f"{k}: {v}" for k, v in args.items()), ""))
             show_result(call.get("result"))
 
 
@@ -264,13 +228,13 @@ def show_result(result: Any) -> None:
 
 
 def show_timeline(diagnosis: dict[str, Any]) -> None:
-    events = dicts(diagnosis.get("timeline"))
+    events = sorted(dicts(diagnosis.get("timeline")), key=lambda e: str(e.get("ts")))
     if not events:
         st.caption("No timeline was given.")
-    for event in sorted(events, key=lambda e: str(e.get("ts"))):
-        time, text = st.columns([1, 3])
-        time.markdown(f":gray[{when(event.get('ts'))}]")
-        text.markdown(safe(event.get("event")) + cites([event["evidence_id"]] if event.get("evidence_id") else []))
+        return
+    show_stops([(str(e.get("event") or "Not stated"),
+                 ". ".join(x for x in (when(e.get("ts")), sources([e.get("evidence_id")])) if x))
+                for e in events])
 
 
 def show_trace(trace: dict[str, Any], usage: dict[str, Any]) -> None:
@@ -278,48 +242,44 @@ def show_trace(trace: dict[str, Any], usage: dict[str, Any]) -> None:
     if not steps:
         st.warning("The reasoning trace could not be read.")
         return
+    st.caption("Every step the agent took, in order.")
+    phase, group = None, []
+    for step in [*steps, None]:
+        if group and (step is None or step["phase"] != phase):
+            st.markdown(f"#### {safe(phase)}")
+            show_stops(group)
+            group = []
+        if step:
+            phase = step["phase"]
+            text = step["title"] + (": " + " ".join(step["lines"]) if step["lines"] else "")
+            group.append((text, sources(step["evidence_ids"])))
     st.caption(safe(f"Model {usage.get('model')}, {usage.get('tool_calls')} tool calls, "
                     f"{usage.get('input_tokens')} tokens in, {usage.get('output_tokens')} tokens out"))
-    phase = None
-    for number, step in enumerate(steps, 1):
-        if step["phase"] != phase:
-            phase = step["phase"]
-            st.markdown(f"##### {safe(phase)}")
-        st.markdown(f"**{number}\\.** {safe(step['title'])}{cites(step['evidence_ids'])}")
-        if step["lines"]:
-            show_list(step["lines"])
 
 
 def show_history(history: list[dict[str, Any]]) -> None:
     if not history:
-        st.caption("No human has decided yet.")
-    for entry in reversed(history):
-        with st.container(border=True):
-            decision = DECISIONS.get(entry.get("decision"), words(entry.get("decision")))
-            st.markdown(f"**{safe(decision)}** by **{safe(entry.get('reviewer'))}**")
-            st.markdown(safe(entry.get("comment"), "No comment"))
-            st.caption(when(entry.get("ts")))
+        st.caption("Nobody has decided yet.")
+        return
+    show_stops([(f"{DECISIONS.get(e.get('decision'), words(e.get('decision')))} by {e.get('reviewer')}: "
+                 f"{e.get('comment') or 'no comment'}", when(e.get("ts"))) for e in history])
 
 
 # ---------------------------------------------------------------- start
 
 def main() -> None:
-    st.set_page_config(page_title="TraceRoute", page_icon=":material/route:", layout="centered")
-    st.title("TraceRoute")
-    st.info("**Advisor only: no changes are ever applied.** The agent suggests. A human decides.",
-            icon=":material/shield_person:")
-    show_message()
+    st.set_page_config(page_title="TraceRoute", page_icon=":material/route:", layout="wide")
+    st.html(CSS)
+    st.html(HEADER)
     items = data.packages()
     wanted = st.query_params.get("incident")
     chosen = next((p for p in items if p["incident_id"] == wanted), None)
     if chosen:
         incident_page(chosen)
         return
-    with st.sidebar:
-        show_demo_panel(safe)
     if wanted:
         st.warning("That incident was not found.")
-    incident_list(items)
+    home_page(items)
 
 
 main()
