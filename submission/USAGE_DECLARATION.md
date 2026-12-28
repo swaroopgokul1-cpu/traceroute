@@ -16,13 +16,15 @@ Every run saves its model, prompt versions, tokens and tool calls in `usage.json
 
 ### Final evaluation, 12 runs
 
-| Average per run | Value |
-|---|---|
-| Tokens in | 178,737 |
-| Tokens out | 3,068 |
-| Tool calls | 13.6 |
-| Time | 46 s |
-| Prompt version | `98199c7b54de` |
+| Measure | Average per run | All 12 runs |
+|---|---|---|
+| AI calls | 9 | 108 |
+| Tool calls | 13.6 | 163 |
+| Tokens in | 178,737 | 2,144,841 |
+| Tokens out | 3,068 | 36,820 |
+| Time | 46 s | 552 s |
+
+Prompt version: `98199c7b54de`.
 
 Each run has its own `usage.json` in [`evaluation/`](evaluation/).
 

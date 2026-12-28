@@ -269,7 +269,7 @@ def show_route(stops: list[tuple[str, str]], current: int, busy: bool = False, s
 def show_facts(facts: list[tuple[str, str, str]], dense: bool = False) -> None:
     """(question, answer, small print)"""
     st.html(f'<dl class="tr-facts{" dense" if dense else ""}">' + "".join(
-        f"<div><dt>{escape(q)}</dt><dd>{escape(a)}{f'<small>{escape(small)}</small>' if small else ''}</dd></div>"
+        f"<div><dt>{escape(q)}</dt><dd>{escape(a).replace('_', '_<wbr>')}{f'<small>{escape(small)}</small>' if small else ''}</dd></div>"
         for q, a, small in facts) + "</dl>")
 
 
