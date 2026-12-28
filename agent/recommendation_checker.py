@@ -119,7 +119,7 @@ BAD_UNDO = ("rollback_plan would bring back the known cause. Give a safe way bac
 NO_DATA_CHECK = ("validation_approach only checks that the service runs. Also say how to check that the affected data "
                  "is correct and complete, for example by comparing it with the source or with a healthy period.")
 NO_COUNT = ("impact.affected_hubs_or_packages is not measured. Count the affected parcels or hubs first, with one "
-            "read-only run_sql query over the incident period. Then give the number, what it counts, and its evidence "
+            "read-only run_sql query over the incident period that counts only those showing the problem. Then give the number, what it counts, and its evidence "
             "ID in square brackets. If it cannot be counted, write 'not measured' and say why.")
 
 
