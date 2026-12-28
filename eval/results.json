@@ -1,0 +1,56 @@
+[
+  {
+    "name": "run-01",
+    "fault": "false_alarm",
+    "error": null,
+    "checks": {
+      "verdict": true,
+      "class": true
+    },
+    "detected": true,
+    "diagnosed": true,
+    "true_class": "false_alarm",
+    "given_class": "false_alarm",
+    "true_cause": "planned 20 minute pause of sorting scans, deliveries unaffected",
+    "given_cause": "A planned and approved configuration change for an inventory count intentionally paused arrival and departure scans at all hubs from 12:55:23 UTC until 13:15:23 UTC, causing the expected and approved reduction in scan volume.",
+    "confidence": 0.95,
+    "claims": 7,
+    "claims_supported": 7,
+    "missing_parts": [],
+    "seconds": 110.52,
+    "input_tokens": 127087,
+    "output_tokens": 2946,
+    "tool_calls": 12,
+    "llm_calls": 9,
+    "model": "gemini-3.5-flash-lite",
+    "prompt_version": "0cae1435a22e"
+  },
+  {
+    "name": "run-02",
+    "fault": "real_hub_outage",
+    "error": null,
+    "checks": {
+      "verdict": true,
+      "class": true,
+      "component": false,
+      "start": true
+    },
+    "detected": true,
+    "diagnosed": false,
+    "true_class": "infrastructure",
+    "given_class": "infrastructure",
+    "true_cause": "hub BOM-04 went offline: mains power lost, backup batteries at 9%",
+    "given_cause": "A localized power outage and scanner gateway connection timeout at hub BOM-04 affected database connection/generator reporting, causing a drop in scan volume.",
+    "confidence": 0.9,
+    "claims": 6,
+    "claims_supported": 6,
+    "missing_parts": [],
+    "seconds": 80.61,
+    "input_tokens": 243940,
+    "output_tokens": 2435,
+    "tool_calls": 13,
+    "llm_calls": 11,
+    "model": "gemini-3.5-flash-lite",
+    "prompt_version": "054cda609b97"
+  }
+]
