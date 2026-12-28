@@ -1,0 +1,175 @@
+{
+  "package_id": "INC-ALT-20261228-120533-v1",
+  "incident_id": "INC-ALT-20261228-120533",
+  "created_ts": "2026-12-28T12:06:03Z",
+  "status": "pending",
+  "diagnosis": {
+    "incident_id": "INC-ALT-20261228-120533",
+    "is_real_incident": true,
+    "failure_class": "code_regression",
+    "severity": "high",
+    "affected_component": "etl",
+    "incident_start_ts": "2026-12-28T11:58:53Z",
+    "root_cause": "An ETL code release at 11:58:53 UTC (\"Handle time zones in the shipment update\") introduced a regression in how timestamps are handled, resulting in incorrect delivered_ts values and causing shipments to be incorrectly marked as late or undelivered.",
+    "causal_chain": [
+      {
+        "claim": "A code release for the etl service at 11:58:53 UTC introduced a timezone handling regression.",
+        "evidence_ids": [
+          "E11",
+          "E15"
+        ]
+      },
+      {
+        "claim": "The ETL job miscalculated shipment delivery timestamps or times, causing shipments due around 12:00 to appear undelivered or late.",
+        "evidence_ids": [
+          "E2",
+          "E14"
+        ]
+      },
+      {
+        "claim": "Consequently, the on_time_rate metric dropped sharply to 0.589 at 12:05 UTC.",
+        "evidence_ids": [
+          "E2"
+        ]
+      }
+    ],
+    "confidence": 0.9,
+    "evidence_ids": [
+      "E2",
+      "E11",
+      "E14",
+      "E15"
+    ],
+    "missing_evidence": [],
+    "timeline": [
+      {
+        "ts": "2026-12-28T11:58:53Z",
+        "event": "ETL code release with timezone handling update deployed",
+        "evidence_id": "E11"
+      },
+      {
+        "ts": "2026-12-28T12:00:00Z",
+        "event": "On-time rate drops starting around 11:55-12:00 UTC",
+        "evidence_id": "E2"
+      },
+      {
+        "ts": "2026-12-28T12:05:33Z",
+        "event": "Alert fires as on_time_rate falls to 0.589",
+        "evidence_id": "E2"
+      }
+    ]
+  },
+  "recommendation": {
+    "incident_id": "INC-ALT-20261228-120533",
+    "summary": "Roll back the ETL service to commit 24c39e6 to revert the problematic timezone handling change and restore normal on-time rate calculations.",
+    "proposed_actions": [
+      {
+        "step": 1,
+        "description": "Roll back the ETL service deployment to the previous commit (24c39e6) to revert the timezone handling change.",
+        "target_component": "etl",
+        "change_type": "code",
+        "proposed_change_text": "git checkout 24c39e6 etl"
+      }
+    ],
+    "risks": [
+      {
+        "risk": "Reverting the commit might re-introduce prior minor issues if any existed, though 24c39e6 was stable.",
+        "likelihood": "low",
+        "mitigation": "Monitor the ETL execution logs and etl_error_count metric immediately following rollback."
+      }
+    ],
+    "impact": {
+      "affected_components": [
+        "etl"
+      ],
+      "affected_hubs_or_packages": "not measured",
+      "expected_downtime": "none",
+      "business_impact": "Restores correct delivery timestamp processing and on-time rate metrics."
+    },
+    "validation_approach": [
+      "Monitor the on_time_rate metric via get_metric and etl_runs status via run_sql for 10 minutes to verify on_time_rate returns to ~94%."
+    ],
+    "rollback_plan": [
+      "If rollback does not resolve the metric drop within 5 minutes, re-apply commit e715cf0 and investigate further."
+    ],
+    "alternatives_considered": [
+      {
+        "option": "Roll forward with a patch fixing the timezone handling logic",
+        "why_not_chosen": "Rolling back immediately is faster and safer to restore system stability before attempting another code change."
+      }
+    ],
+    "confidence": 0.9,
+    "evidence_ids": [
+      "E2",
+      "E11",
+      "E14",
+      "E15"
+    ]
+  },
+  "evidence": [
+    {
+      "evidence_id": "E2",
+      "tool": "get_metric",
+      "short_summary": "on_time_rate: 25 points, lowest 0.6667, highest 0.9813, last 0.6667"
+    },
+    {
+      "evidence_id": "E11",
+      "tool": "get_deploy_history",
+      "short_summary": "3 rows. Last: ts=2026-12-28T11:58:53Z, service=etl, commit=e715cf0, author=Vikram S, message=Handle time zones in the shipment update, config_change=None"
+    },
+    {
+      "evidence_id": "E14",
+      "tool": "run_sql",
+      "short_summary": "76 rows. Last: _notice=More than 200 rows matched; only the first 200 are shown. Use COUNT/GROUP BY or a narrower filter."
+    },
+    {
+      "evidence_id": "E15",
+      "tool": "read_config",
+      "short_summary": "{\"service\": \"etl\", \"description\": \"Turns scans into expected and actual delivery times\", \"run_every_seconds\": 30, \"lock_timeout_seconds\": 5, \"eta_minutes_after_out_for_delivery\": 40, \"timezone\": \"UTC\", \"database\": {\"h..."
+    }
+  ],
+  "trace_path": "traces/INC-ALT-20261228-120533",
+  "usage": {
+    "incident_id": "INC-ALT-20261228-120533",
+    "started_at": "2026-12-28T12:05:36Z",
+    "provider": "gemini",
+    "model": "gemini-3.5-flash-lite",
+    "model_version": "gemini-3.5-flash-lite",
+    "temperature": "not set (provider default)",
+    "seed": "not set (provider default)",
+    "effort": "model default",
+    "max_output_tokens": 20000,
+    "prompt_version": "e48777f65b13",
+    "prompt_versions": {
+      "system.md": "01a6b87c1931",
+      "kickoff.md": "4b073857b9b4",
+      "recommend.md": "b434a0e7ad04",
+      "rerun.md": "5c82ba148e0b"
+    },
+    "sdk_version": "google-genai 3.12.0",
+    "tools_module": "tools",
+    "input_tokens": 216144,
+    "input_tokens_detail": {
+      "uncached": 50321,
+      "cache_write": 0,
+      "cache_read": 165823
+    },
+    "output_tokens": 3063,
+    "llm_calls": 10,
+    "tool_calls": 16,
+    "tool_calls_by_name": {
+      "get_dependency_map": 1,
+      "get_deploy_history": 1,
+      "get_metric": 4,
+      "get_service_health": 3,
+      "read_config": 1,
+      "read_logs": 2,
+      "run_sql": 4
+    },
+    "time_taken_seconds": 27.38,
+    "finished_because": "recommendation submitted",
+    "verification_status": "supported"
+  },
+  "history": [],
+  "version": 1
+}

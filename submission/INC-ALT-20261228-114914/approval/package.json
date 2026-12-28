@@ -1,0 +1,207 @@
+{
+  "package_id": "INC-ALT-20261228-114914-v2",
+  "incident_id": "INC-ALT-20261228-114914",
+  "created_ts": "2026-12-28T11:53:14Z",
+  "status": "approved",
+  "diagnosis": {
+    "incident_id": "INC-ALT-20261228-114914",
+    "is_real_incident": true,
+    "failure_class": "code_regression",
+    "severity": "medium",
+    "affected_component": "etl",
+    "incident_start_ts": "2026-12-28T11:47:54Z",
+    "root_cause": "A code regression in ETL service commit b6cc131 (\\\"Set a default for undelivered shipments\\\") assigned the string literal \\\"pending\\\" to a timestamp column instead of null or a valid timestamp, causing database type casting errors and failing ETL runs.",
+    "causal_chain": [
+      {
+        "claim": "Ingestion and upstream components are healthy while ETL service encounters failures immediately following commit b6cc131.",
+        "evidence_ids": [
+          "E3",
+          "E4",
+          "E6"
+        ]
+      },
+      {
+        "claim": "ETL deployment (commit b6cc131) introduced a code regression assigning string literal 'pending' to a timestamp column.",
+        "evidence_ids": [
+          "E3",
+          "E4"
+        ]
+      },
+      {
+        "claim": "PostgreSQL rejected the insertion with 'invalid input syntax for type timestamp with time zone: \\\"pending\\\"'.",
+        "evidence_ids": [
+          "E4"
+        ]
+      },
+      {
+        "claim": "ETL runs failed repeatedly, causing the etl_error_count alert.",
+        "evidence_ids": [
+          "E2",
+          "E4"
+        ]
+      }
+    ],
+    "confidence": 0.95,
+    "evidence_ids": [
+      "E2",
+      "E3",
+      "E4",
+      "E5",
+      "E6"
+    ],
+    "missing_evidence": [],
+    "timeline": [
+      {
+        "ts": "2026-12-28T11:47:34Z",
+        "event": "Deploy of ETL commit b6cc131 'Set a default for undelivered shipments'",
+        "evidence_id": "E3"
+      },
+      {
+        "ts": "2026-12-28T11:47:54Z",
+        "event": "First ETL run failure due to invalid timestamp input syntax: 'pending'",
+        "evidence_id": "E4"
+      },
+      {
+        "ts": "2026-12-28T11:49:14Z",
+        "event": "Alert triggered after consecutive ETL run failures",
+        "evidence_id": "E2"
+      }
+    ]
+  },
+  "recommendation": {
+    "incident_id": "INC-ALT-20261228-114914",
+    "summary": "Roll back ETL commit b6cc131 immediately to restore successful ETL runs, which is faster and safer than patching the bug forward. Answer to the reviewer: I compared rolling back the release versus patching the code directly. Rolling back commit b6cc131 is significantly faster and safer because it immediately reverts the service to the exact last known good state without requiring new code changes or additional testing cycles [E3, E4]. We check that the data and ETL runs are correct afterwards by monitoring etl_runs and etl_error_count metrics for 5 minutes [E2] and verifying that log lines report 'Run finished' successfully [E4].",
+    "proposed_actions": [
+      {
+        "step": 1,
+        "description": "Roll back the faulty ETL deployment (commit b6cc131) to restore the last known stable state and stop ETL run failures.",
+        "target_component": "etl",
+        "change_type": "code",
+        "proposed_change_text": "git revert b6cc131"
+      }
+    ],
+    "risks": [
+      {
+        "risk": "Reverting the commit could temporarily remove the intended default feature if needed, but stability and correctness take precedence.",
+        "likelihood": "low",
+        "mitigation": "Ensure git revert is tested or cleanly applied; monitor logs immediately after deployment."
+      }
+    ],
+    "impact": {
+      "affected_components": [
+        "etl",
+        "shipments table"
+      ],
+      "affected_hubs_or_packages": "not measured",
+      "expected_downtime": "none",
+      "business_impact": "Restores ETL run success and ensures accurate tracking and shipment status updates."
+    },
+    "validation_approach": [
+      "Monitor etl_runs status and etl_error_count metric for 5 minutes (based on ETL 30-second run interval) to ensure runs return 'success' with 0 error count."
+    ],
+    "rollback_plan": [
+      "If rolling back introduces unexpected side effects or fails to resolve the errors, re-apply commit b6cc131 and proceed with a targeted code patch."
+    ],
+    "alternatives_considered": [
+      {
+        "option": "Fix the code directly by editing the commit instead of rolling back",
+        "why_not_chosen": "Rolling back commit b6cc131 first is faster, safer, and immediately restores service stability by reverting to the last known good state, whereas writing and deploying a new code patch introduces additional risk of syntax or regression bugs."
+      }
+    ],
+    "confidence": 0.95,
+    "evidence_ids": [
+      "E2",
+      "E3",
+      "E4",
+      "E5",
+      "E6"
+    ]
+  },
+  "evidence": [
+    {
+      "evidence_id": "E2",
+      "tool": "get_metric",
+      "short_summary": "etl_error_count: 10 points, lowest 0, highest 5, last 5"
+    },
+    {
+      "evidence_id": "E3",
+      "tool": "get_deploy_history",
+      "short_summary": "1 row. Last: ts=2026-12-28T11:47:34Z, service=etl, commit=b6cc131, author=Vikram S, message=Set a default for undelivered shipments, config_change=None"
+    },
+    {
+      "evidence_id": "E4",
+      "tool": "read_logs",
+      "short_summary": "etl log: 25 lines, 10 warnings or errors. Example: Run 8652 failed: invalid input syntax for type timestamp with time zone: \"pending\""
+    },
+    {
+      "evidence_id": "E5",
+      "tool": "read_config",
+      "short_summary": "{\"service\": \"etl\", \"description\": \"Turns scans into expected and actual delivery times\", \"run_every_seconds\": 30, \"lock_timeout_seconds\": 5, \"eta_minutes_after_out_for_delivery\": 40, \"timezone\": \"UTC\", \"database\": {\"h..."
+    },
+    {
+      "evidence_id": "E6",
+      "tool": "get_service_health",
+      "short_summary": "{\"error_rate\": 0.0098, \"last_success_ts\": \"2026-12-28T11:53:07.527085Z\", \"latency_ms\": 3374.2}"
+    }
+  ],
+  "trace_path": "traces/INC-ALT-20261228-114914",
+  "usage": {
+    "incident_id": "INC-ALT-20261228-114914",
+    "started_at": "2026-12-28T11:52:22Z",
+    "provider": "gemini",
+    "model": "gemini-3.5-flash-lite",
+    "model_version": "gemini-3.5-flash-lite",
+    "temperature": "not set (provider default)",
+    "seed": "not set (provider default)",
+    "effort": "model default",
+    "max_output_tokens": 20000,
+    "prompt_version": "e48777f65b13",
+    "prompt_versions": {
+      "system.md": "01a6b87c1931",
+      "kickoff.md": "4b073857b9b4",
+      "recommend.md": "b434a0e7ad04",
+      "rerun.md": "5c82ba148e0b"
+    },
+    "sdk_version": "google-genai 3.12.0",
+    "tools_module": "tools",
+    "input_tokens": 96918,
+    "input_tokens_detail": {
+      "uncached": 37661,
+      "cache_write": 0,
+      "cache_read": 59257
+    },
+    "output_tokens": 2826,
+    "llm_calls": 9,
+    "tool_calls": 6,
+    "tool_calls_by_name": {
+      "get_dependency_map": 1,
+      "get_deploy_history": 1,
+      "get_metric": 1,
+      "get_service_health": 1,
+      "read_config": 1,
+      "read_logs": 1
+    },
+    "time_taken_seconds": 52.07,
+    "rerun": {
+      "previous_version": 1,
+      "reviewer_comment": "Would it be faster and safer to roll back the release first? Please compare both options and explain how we check that the data is correct afterwards."
+    },
+    "finished_because": "recommendation submitted",
+    "verification_status": "supported"
+  },
+  "history": [
+    {
+      "ts": "2026-12-28T11:52:20Z",
+      "reviewer": "Gokul",
+      "decision": "send_back",
+      "comment": "Would it be faster and safer to roll back the release first? Please compare both options and explain how we check that the data is correct afterwards."
+    },
+    {
+      "ts": "2026-12-28T11:54:01Z",
+      "reviewer": "Gokul",
+      "decision": "approve",
+      "comment": ""
+    }
+  ],
+  "version": 2
+}

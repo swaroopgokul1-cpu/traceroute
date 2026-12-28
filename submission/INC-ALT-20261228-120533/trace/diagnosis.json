@@ -1,0 +1,56 @@
+{
+  "incident_id": "INC-ALT-20261228-120533",
+  "is_real_incident": true,
+  "failure_class": "code_regression",
+  "severity": "high",
+  "affected_component": "etl",
+  "incident_start_ts": "2026-12-28T11:58:53Z",
+  "root_cause": "An ETL code release at 11:58:53 UTC (\"Handle time zones in the shipment update\") introduced a regression in how timestamps are handled, resulting in incorrect delivered_ts values and causing shipments to be incorrectly marked as late or undelivered.",
+  "causal_chain": [
+    {
+      "claim": "A code release for the etl service at 11:58:53 UTC introduced a timezone handling regression.",
+      "evidence_ids": [
+        "E11",
+        "E15"
+      ]
+    },
+    {
+      "claim": "The ETL job miscalculated shipment delivery timestamps or times, causing shipments due around 12:00 to appear undelivered or late.",
+      "evidence_ids": [
+        "E2",
+        "E14"
+      ]
+    },
+    {
+      "claim": "Consequently, the on_time_rate metric dropped sharply to 0.589 at 12:05 UTC.",
+      "evidence_ids": [
+        "E2"
+      ]
+    }
+  ],
+  "confidence": 0.9,
+  "evidence_ids": [
+    "E2",
+    "E11",
+    "E14",
+    "E15"
+  ],
+  "missing_evidence": [],
+  "timeline": [
+    {
+      "ts": "2026-12-28T11:58:53Z",
+      "event": "ETL code release with timezone handling update deployed",
+      "evidence_id": "E11"
+    },
+    {
+      "ts": "2026-12-28T12:00:00Z",
+      "event": "On-time rate drops starting around 11:55-12:00 UTC",
+      "evidence_id": "E2"
+    },
+    {
+      "ts": "2026-12-28T12:05:33Z",
+      "event": "Alert fires as on_time_rate falls to 0.589",
+      "evidence_id": "E2"
+    }
+  ]
+}

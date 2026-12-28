@@ -1,0 +1,62 @@
+{
+  "incident_id": "INC-ALT-20261228-122556",
+  "is_real_incident": true,
+  "failure_class": "config_change",
+  "severity": "medium",
+  "affected_component": "ingestion",
+  "incident_start_ts": "2026-12-28T12:21:46Z",
+  "root_cause": "An ingestion configuration change (commit 9f85209) increased label_attempts from 3 to 1000, causing ingestion to pause and retry unreadable package labels up to 1000 times rather than quarantining them promptly, leading to queued scans and a spike in ingestion lag.",
+  "causal_chain": [
+    {
+      "claim": "A config change deployed at 2026-12-28T12:21:46Z changed ingestion label_attempts from 3 to 1000.",
+      "evidence_ids": [
+        "E8",
+        "E9"
+      ]
+    },
+    {
+      "claim": "When encountering unreadable labels, ingestion retries them up to 1000 times with a 10-second pause between attempts instead of moving them to quarantine after 3 attempts.",
+      "evidence_ids": [
+        "E6",
+        "E9",
+        "E11"
+      ]
+    },
+    {
+      "claim": "This blocks the processing queue, causing scans to wait and increasing ingestion lag up to over 100 seconds.",
+      "evidence_ids": [
+        "E2",
+        "E5",
+        "E11"
+      ]
+    }
+  ],
+  "confidence": 0.95,
+  "evidence_ids": [
+    "E2",
+    "E5",
+    "E6",
+    "E8",
+    "E9",
+    "E11",
+    "E12"
+  ],
+  "missing_evidence": [],
+  "timeline": [
+    {
+      "ts": "2026-12-28T12:21:46Z",
+      "event": "Config change deployed increasing label_attempts to 1000",
+      "evidence_id": "E8"
+    },
+    {
+      "ts": "2026-12-28T12:24:03Z",
+      "event": "Ingestion encounters unreadable label and starts retrying up to 1000 times, causing queue buildup",
+      "evidence_id": "E6"
+    },
+    {
+      "ts": "2026-12-28T12:25:56Z",
+      "event": "Ingestion lag alert fires as lag reaches ~94 seconds",
+      "evidence_id": "E2"
+    }
+  ]
+}

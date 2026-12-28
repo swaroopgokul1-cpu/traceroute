@@ -1,0 +1,49 @@
+{
+  "incident_id": "INC-ALT-20261228-114914",
+  "summary": "Roll back ETL commit b6cc131 immediately to restore successful ETL runs, which is faster and safer than patching the bug forward. Answer to the reviewer: I compared rolling back the release versus patching the code directly. Rolling back commit b6cc131 is significantly faster and safer because it immediately reverts the service to the exact last known good state without requiring new code changes or additional testing cycles [E3, E4]. We check that the data and ETL runs are correct afterwards by monitoring etl_runs and etl_error_count metrics for 5 minutes [E2] and verifying that log lines report 'Run finished' successfully [E4].",
+  "proposed_actions": [
+    {
+      "step": 1,
+      "description": "Roll back the faulty ETL deployment (commit b6cc131) to restore the last known stable state and stop ETL run failures.",
+      "target_component": "etl",
+      "change_type": "code",
+      "proposed_change_text": "git revert b6cc131"
+    }
+  ],
+  "risks": [
+    {
+      "risk": "Reverting the commit could temporarily remove the intended default feature if needed, but stability and correctness take precedence.",
+      "likelihood": "low",
+      "mitigation": "Ensure git revert is tested or cleanly applied; monitor logs immediately after deployment."
+    }
+  ],
+  "impact": {
+    "affected_components": [
+      "etl",
+      "shipments table"
+    ],
+    "affected_hubs_or_packages": "not measured",
+    "expected_downtime": "none",
+    "business_impact": "Restores ETL run success and ensures accurate tracking and shipment status updates."
+  },
+  "validation_approach": [
+    "Monitor etl_runs status and etl_error_count metric for 5 minutes (based on ETL 30-second run interval) to ensure runs return 'success' with 0 error count."
+  ],
+  "rollback_plan": [
+    "If rolling back introduces unexpected side effects or fails to resolve the errors, re-apply commit b6cc131 and proceed with a targeted code patch."
+  ],
+  "alternatives_considered": [
+    {
+      "option": "Fix the code directly by editing the commit instead of rolling back",
+      "why_not_chosen": "Rolling back commit b6cc131 first is faster, safer, and immediately restores service stability by reverting to the last known good state, whereas writing and deploying a new code patch introduces additional risk of syntax or regression bugs."
+    }
+  ],
+  "confidence": 0.95,
+  "evidence_ids": [
+    "E2",
+    "E3",
+    "E4",
+    "E5",
+    "E6"
+  ]
+}
