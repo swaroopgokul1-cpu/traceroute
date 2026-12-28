@@ -1,0 +1,186 @@
+{
+  "package_id": "INC-ALT-20261224-082822-v2",
+  "incident_id": "INC-ALT-20261224-082822",
+  "created_ts": "2026-12-28T11:51:35Z",
+  "status": "approved",
+  "diagnosis": {
+    "incident_id": "INC-ALT-20261224-082822",
+    "is_real_incident": true,
+    "failure_class": "config_change",
+    "severity": "medium",
+    "affected_component": "ingestion",
+    "incident_start_ts": "2026-12-24T08:26:25Z",
+    "root_cause": "A configuration change increased label read retry attempts from 3 to 500, causing the ingestion service to block and queue scans for an extended period when encountering an unreadable label.",
+    "causal_chain": [
+      {
+        "claim": "A config change was deployed at 2026-12-24T08:25:57Z increasing label retry attempts from 3 to 500.",
+        "evidence_ids": [
+          "E7"
+        ]
+      },
+      {
+        "claim": "When an unreadable label was encountered at 2026-12-24T08:26:25Z, the ingestion service retried 500 times with a 10-second backoff.",
+        "evidence_ids": [
+          "E4"
+        ]
+      },
+      {
+        "claim": "This caused incoming scans to queue up behind the retrying scan, resulting in an ingestion lag spike of over 100 seconds.",
+        "evidence_ids": [
+          "E3",
+          "E4"
+        ]
+      }
+    ],
+    "confidence": 0.9,
+    "evidence_ids": [
+      "E3",
+      "E4",
+      "E7"
+    ],
+    "missing_evidence": [],
+    "timeline": [
+      {
+        "ts": "2026-12-24T08:25:57Z",
+        "event": "Config change deployed increasing label read retry attempts from 3 to 500",
+        "evidence_id": "E7"
+      },
+      {
+        "ts": "2026-12-24T08:26:25Z",
+        "event": "Ingestion service encounters unreadable scan label and begins long retry sequence with queue backup",
+        "evidence_id": "E4"
+      },
+      {
+        "ts": "2026-12-24T08:28:22Z",
+        "event": "Alert triggered for high ingestion lag (103 seconds)",
+        "evidence_id": "E3"
+      }
+    ]
+  },
+  "recommendation": {
+    "incident_id": "INC-ALT-20261224-082822",
+    "summary": "SAMPLE: set the label read attempts back from 500 to 3, so one unreadable label cannot hold up the queue.",
+    "proposed_actions": [
+      {
+        "step": 1,
+        "description": "Restore the earlier retry setting",
+        "target_component": "ingestion",
+        "change_type": "config",
+        "proposed_change_text": "Label read attempts\n- 500\n+ 3"
+      },
+      {
+        "step": 2,
+        "description": "Watch the queue until it is empty",
+        "target_component": "ingestion",
+        "change_type": "ops",
+        "proposed_change_text": "Check that ingestion_lag_seconds falls back to a few seconds."
+      }
+    ],
+    "risks": [
+      {
+        "risk": "Labels that need more than 3 attempts are set aside",
+        "likelihood": "medium",
+        "mitigation": "Count the labels set aside during the first hour"
+      },
+      {
+        "risk": "The waiting scans arrive together and load the database",
+        "likelihood": "low",
+        "mitigation": "Watch the ETL run time while the queue empties"
+      }
+    ],
+    "impact": {
+      "affected_components": [
+        "ingestion",
+        "etl"
+      ],
+      "affected_hubs_or_packages": "All scans waiting behind the unreadable label",
+      "expected_downtime": "None expected. The queue is already delayed",
+      "business_impact": "Tracking updates reach customers late"
+    },
+    "validation_approach": [
+      "ingestion_lag_seconds returns to a few seconds",
+      "No scan stays queued for more than a minute",
+      "The next unreadable label is set aside after 3 attempts"
+    ],
+    "rollback_plan": [
+      "Set the attempts back to 500 if good labels are being set aside",
+      "Restart ingestion and check that new scans arrive"
+    ],
+    "alternatives_considered": [
+      {
+        "option": "Lower the 10-second wait between attempts",
+        "why_not_chosen": "One label could still block the queue for a long time"
+      },
+      {
+        "option": "Remove the unreadable label by hand",
+        "why_not_chosen": "The next unreadable label would block the queue again"
+      }
+    ],
+    "confidence": 0.88,
+    "evidence_ids": [
+      "E3",
+      "E4",
+      "E7"
+    ]
+  },
+  "evidence": [
+    {
+      "evidence_id": "E3",
+      "tool": "run_sql",
+      "short_summary": "29 rows. Last: min=2026-12-24T08:28:00Z, count=3, lag_95=119.63059"
+    },
+    {
+      "evidence_id": "E4",
+      "tool": "read_logs",
+      "short_summary": "ingestion log: 92 lines, 63 warnings or errors. Example: Label PKG-00?#7862 from hub BLR-02 unreadable, attempt 13 of 500, retrying in 10s. 317 scans waiting, oldest 124s"
+    },
+    {
+      "evidence_id": "E7",
+      "tool": "get_deploy_history",
+      "short_summary": "2 rows. Last: ts=2026-12-24T08:25:57Z, service=ingestion, commit=3ce9d60, author=Vikram S, message=Try harder to read damaged labels, config_change={'label_attempts': {'from': 3, 'to': 500}}"
+    }
+  ],
+  "trace_path": "eval/samples/stuck_ingestion-2/INC-ALT-20261224-082822",
+  "usage": {
+    "incident_id": "INC-ALT-20261224-082822",
+    "model": "gemini-3.5-flash-lite",
+    "model_version": "gemini-3.5-flash-lite",
+    "effort": "model default",
+    "prompt_version": "6622ce94432b",
+    "sdk_version": "google-genai 3.12.0",
+    "tools_module": "tools",
+    "input_tokens": 60313,
+    "input_tokens_detail": {
+      "uncached": 27434,
+      "cache_write": 0,
+      "cache_read": 32879
+    },
+    "output_tokens": 1609,
+    "llm_calls": 4,
+    "tool_calls": 9,
+    "tool_calls_by_name": {
+      "get_deploy_history": 1,
+      "get_metric": 2,
+      "read_logs": 5,
+      "run_sql": 1
+    },
+    "time_taken_seconds": 11.72,
+    "finished_because": "diagnosis submitted and verified",
+    "verification_status": "supported"
+  },
+  "history": [
+    {
+      "ts": "2026-12-28T11:51:35Z",
+      "reviewer": "Sample Reviewer",
+      "decision": "send_back",
+      "comment": "Please add how we would undo this change."
+    },
+    {
+      "ts": "2026-12-28T11:51:35Z",
+      "reviewer": "Sample Reviewer",
+      "decision": "approve",
+      "comment": "The rollback is clear now."
+    }
+  ],
+  "version": 2
+}

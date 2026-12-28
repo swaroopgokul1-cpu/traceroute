@@ -1,0 +1,152 @@
+{
+  "package_id": "INC-ALT-20261224-081517-v1",
+  "incident_id": "INC-ALT-20261224-081517",
+  "created_ts": "2026-12-28T11:51:35Z",
+  "status": "approved",
+  "diagnosis": {
+    "incident_id": "INC-ALT-20261224-081517",
+    "is_real_incident": false,
+    "failure_class": "false_alarm",
+    "severity": "none",
+    "affected_component": "generator",
+    "incident_start_ts": "2026-12-24T08:11:07Z",
+    "root_cause": "A planned and approved inventory count configuration change deliberately paused arrival and departure scans at all hubs until 08:31:07Z, which explains the drop in scan volume.",
+    "causal_chain": [
+      {
+        "claim": "A planned and approved inventory count config change/deployment occurred at 2026-12-24T08:11:07Z, pausing arrival and departure scans at all hubs until 08:31:07Z.",
+        "evidence_ids": [
+          "E6",
+          "E9"
+        ]
+      },
+      {
+        "claim": "This planned activity explicitly caused the scan volume drop observed at 08:10-08:15 UTC without causing data loss or platform harm.",
+        "evidence_ids": [
+          "E1",
+          "E5",
+          "E6"
+        ]
+      }
+    ],
+    "confidence": 0.95,
+    "evidence_ids": [
+      "E1",
+      "E5",
+      "E6",
+      "E9"
+    ],
+    "missing_evidence": [],
+    "timeline": [
+      {
+        "ts": "2026-12-24T08:11:07Z",
+        "event": "Deploy/config change for planned inventory count executed",
+        "evidence_id": "E9"
+      },
+      {
+        "ts": "2026-12-24T08:11:11Z",
+        "event": "Generator logs confirm planned inventory count started and scans paused",
+        "evidence_id": "E6"
+      },
+      {
+        "ts": "2026-12-24T08:15:17Z",
+        "event": "Alert fired for low scan volume",
+        "evidence_id": "E1"
+      }
+    ]
+  },
+  "recommendation": {
+    "incident_id": "INC-ALT-20261224-081517",
+    "summary": "SAMPLE: no fix is needed. The scans were paused on purpose for a planned inventory count.",
+    "proposed_actions": [],
+    "risks": [
+      {
+        "risk": "A real problem during the count could be missed",
+        "likelihood": "low",
+        "mitigation": "Check scan_volume again after the count ends at 08:31 UTC"
+      }
+    ],
+    "impact": {
+      "affected_components": [],
+      "affected_hubs_or_packages": "None. The pause was planned",
+      "expected_downtime": "None",
+      "business_impact": "None expected"
+    },
+    "validation_approach": [
+      "scan_volume returns to normal after 08:31 UTC"
+    ],
+    "rollback_plan": [
+      "Nothing to undo, because nothing changes"
+    ],
+    "alternatives_considered": [
+      {
+        "option": "Restart the scanners now",
+        "why_not_chosen": "It would interrupt an approved inventory count"
+      }
+    ],
+    "confidence": 0.93,
+    "evidence_ids": [
+      "E5",
+      "E6",
+      "E9"
+    ]
+  },
+  "evidence": [
+    {
+      "evidence_id": "E1",
+      "tool": "get_metric",
+      "short_summary": "scan_volume: 51 points, lowest 494, highest 947, last 494"
+    },
+    {
+      "evidence_id": "E5",
+      "tool": "run_sql",
+      "short_summary": "16 rows. Last: m=2026-12-24T08:15:00Z, count=43"
+    },
+    {
+      "evidence_id": "E6",
+      "tool": "read_logs",
+      "short_summary": "generator log: 15 lines, 0 warnings or errors. Example: Sent 84 scans from 10 hubs"
+    },
+    {
+      "evidence_id": "E9",
+      "tool": "get_deploy_history",
+      "short_summary": "2 rows. Last: ts=2026-12-24T08:11:07Z, service=generator, commit=63cd98a, author=Vikram S, message=Planned inventory count: pause arrival and departure scans at all hubs, config_change={'sorting_scans': 'paused', 'win..."
+    }
+  ],
+  "trace_path": "eval/samples/false_alarm-3/INC-ALT-20261224-081517",
+  "usage": {
+    "incident_id": "INC-ALT-20261224-081517",
+    "model": "gemini-3.5-flash-lite",
+    "model_version": "gemini-3.5-flash-lite",
+    "effort": "model default",
+    "prompt_version": "6622ce94432b",
+    "sdk_version": "google-genai 3.12.0",
+    "tools_module": "tools",
+    "input_tokens": 72919,
+    "input_tokens_detail": {
+      "uncached": 40526,
+      "cache_write": 0,
+      "cache_read": 32393
+    },
+    "output_tokens": 1911,
+    "llm_calls": 5,
+    "tool_calls": 9,
+    "tool_calls_by_name": {
+      "get_deploy_history": 1,
+      "get_metric": 4,
+      "read_logs": 3,
+      "run_sql": 1
+    },
+    "time_taken_seconds": 26.45,
+    "finished_because": "diagnosis submitted and verified",
+    "verification_status": "supported"
+  },
+  "history": [
+    {
+      "ts": "2026-12-28T11:51:35Z",
+      "reviewer": "Sample Reviewer",
+      "decision": "approve",
+      "comment": "Agreed. The inventory count was planned."
+    }
+  ],
+  "version": 1
+}

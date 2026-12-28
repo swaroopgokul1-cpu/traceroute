@@ -1,0 +1,195 @@
+{
+  "package_id": "INC-ALT-20261224-080953-v1",
+  "incident_id": "INC-ALT-20261224-080953",
+  "created_ts": "2026-12-28T11:51:35Z",
+  "status": "pending",
+  "diagnosis": {
+    "incident_id": "INC-ALT-20261224-080953",
+    "is_real_incident": true,
+    "failure_class": "upstream_source",
+    "severity": "high",
+    "affected_component": "generator",
+    "incident_start_ts": "2026-12-24T08:03:43Z",
+    "root_cause": "The generator service was updated to payload format v3, causing delivery scan events to be emitted with uppercase 'DELIVERED' instead of lowercase 'delivered', which the ETL service failed to process.",
+    "causal_chain": [
+      {
+        "claim": "A generator deployment at 2026-12-24T08:03:43Z changed payload format to v3, which started emitting scan events with uppercase event_type 'DELIVERED' instead of lowercase 'delivered'.",
+        "evidence_ids": [
+          "E9",
+          "E10",
+          "E11"
+        ]
+      },
+      {
+        "claim": "The ETL service encountered these uppercase 'DELIVERED' events and logged warnings skipping them because it expected lowercase 'delivered'.",
+        "evidence_ids": [
+          "E8"
+        ]
+      },
+      {
+        "claim": "Consequently, delivery scans were not processed into shipments table, causing shipments to remain uncredited as delivered and dropping the on-time delivery rate.",
+        "evidence_ids": [
+          "E1",
+          "E5",
+          "E8"
+        ]
+      }
+    ],
+    "confidence": 0.9,
+    "evidence_ids": [
+      "E1",
+      "E5",
+      "E8",
+      "E9",
+      "E10",
+      "E11"
+    ],
+    "missing_evidence": [],
+    "timeline": [
+      {
+        "ts": "2026-12-24T08:03:43Z",
+        "event": "Generator deployment to payload format v3 occurred, changing scan event type format to uppercase 'DELIVERED'.",
+        "evidence_id": "E9"
+      },
+      {
+        "ts": "2026-12-24T08:04:03Z",
+        "event": "ETL service began logging warnings about skipped scans with unknown event_type 'DELIVERED'.",
+        "evidence_id": "E8"
+      },
+      {
+        "ts": "2026-12-24T08:09:53Z",
+        "event": "Alert fired for low on_time_rate as deliveries failed to register.",
+        "evidence_id": "E1"
+      }
+    ]
+  },
+  "recommendation": {
+    "incident_id": "INC-ALT-20261224-080953",
+    "summary": "SAMPLE: let ETL accept event types in any letter case, then process the skipped delivery scans again.",
+    "proposed_actions": [
+      {
+        "step": 1,
+        "description": "Make ETL ignore letter case in event types",
+        "target_component": "etl",
+        "change_type": "code",
+        "proposed_change_text": "- event_type = 'delivered'\n+ lower(event_type) = 'delivered'"
+      },
+      {
+        "step": 2,
+        "description": "Process the skipped delivery scans again",
+        "target_component": "etl",
+        "change_type": "data",
+        "proposed_change_text": "Run ETL once more for scans received since 2026-12-24T08:03:43Z."
+      }
+    ],
+    "risks": [
+      {
+        "risk": "Processing scans twice could record a delivery twice",
+        "likelihood": "medium",
+        "mitigation": "Only update shipments that have no delivered_ts yet"
+      },
+      {
+        "risk": "Format v3 may contain other differences",
+        "likelihood": "medium",
+        "mitigation": "Compare a sample of old and new events before the change"
+      }
+    ],
+    "impact": {
+      "affected_components": [
+        "etl",
+        "shipments table"
+      ],
+      "affected_hubs_or_packages": "Packages delivered since the format change",
+      "expected_downtime": "None expected",
+      "business_impact": "Delivered packages are shown as late, so on-time reports are wrong"
+    },
+    "validation_approach": [
+      "ETL logs no more skipped delivery scans",
+      "New deliveries get a delivered_ts",
+      "on_time_rate returns to its usual level"
+    ],
+    "rollback_plan": [
+      "Go back to the previous ETL query",
+      "Restore delivered_ts for the changed shipments from a backup"
+    ],
+    "alternatives_considered": [
+      {
+        "option": "Return the generator to the old format",
+        "why_not_chosen": "Other systems may already rely on format v3"
+      },
+      {
+        "option": "Correct only the affected shipments",
+        "why_not_chosen": "New deliveries would still be skipped"
+      }
+    ],
+    "confidence": 0.85,
+    "evidence_ids": [
+      "E8",
+      "E9",
+      "E10",
+      "E11"
+    ]
+  },
+  "evidence": [
+    {
+      "evidence_id": "E1",
+      "tool": "get_metric",
+      "short_summary": "on_time_rate: 25 points, lowest 0.9076, highest 0.9839, last 0.9236"
+    },
+    {
+      "evidence_id": "E5",
+      "tool": "run_sql",
+      "short_summary": "10 rows. Last: bucket=2026-12-24T08:09:00Z, total_shipments=24, delivered_on_time=10, calc_on_time_rate=0.4167"
+    },
+    {
+      "evidence_id": "E8",
+      "tool": "read_logs",
+      "short_summary": "etl log: 31 lines, 12 warnings or errors. Example: Skipped 14 scans with unknown event_type 'DELIVERED'"
+    },
+    {
+      "evidence_id": "E9",
+      "tool": "get_deploy_history",
+      "short_summary": "2 rows. Last: ts=2026-12-24T08:03:43Z, service=generator, commit=a9fd823, author=Asha R, message=Move scanners to payload format v3, config_change={'payload_version': {'from': 2, 'to': 3}}"
+    },
+    {
+      "evidence_id": "E10",
+      "tool": "run_sql",
+      "short_summary": "7 rows. Last: event_type=DELIVERED, count=177"
+    },
+    {
+      "evidence_id": "E11",
+      "tool": "run_sql",
+      "short_summary": "6 rows. Last: event_type=arrived, count=6955"
+    }
+  ],
+  "trace_path": "eval/samples/schema_change-2/INC-ALT-20261224-080953",
+  "usage": {
+    "incident_id": "INC-ALT-20261224-080953",
+    "model": "gemini-3.5-flash-lite",
+    "model_version": "gemini-3.5-flash-lite",
+    "effort": "model default",
+    "prompt_version": "6622ce94432b",
+    "sdk_version": "google-genai 3.12.0",
+    "tools_module": "tools",
+    "input_tokens": 57315,
+    "input_tokens_detail": {
+      "uncached": 28863,
+      "cache_write": 0,
+      "cache_read": 28452
+    },
+    "output_tokens": 1978,
+    "llm_calls": 5,
+    "tool_calls": 12,
+    "tool_calls_by_name": {
+      "get_deploy_history": 1,
+      "get_metric": 4,
+      "read_logs": 3,
+      "run_sql": 4
+    },
+    "time_taken_seconds": 14.25,
+    "finished_because": "diagnosis submitted and verified",
+    "verification_status": "supported"
+  },
+  "history": [],
+  "version": 1
+}
