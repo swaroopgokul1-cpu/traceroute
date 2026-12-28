@@ -1,0 +1,11 @@
+{
+  "status": "supported",
+  "reasons": [],
+  "problems": [],
+  "rejected_claims": [],
+  "recommendation_check": {
+    "status": "passed",
+    "problems": [],
+    "corrected": []
+  }
+}

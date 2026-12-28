@@ -1,0 +1,52 @@
+{
+  "incident_id": "INC-ALT-20261228-144540",
+  "summary": "Restart the generator service for hub BOM-04 to restore normal scan transmission and clear the error state.",
+  "proposed_actions": [
+    {
+      "step": 1,
+      "description": "Restart the generator service for hub BOM-04 to clear any hung connection or internal error state.",
+      "target_component": "generator",
+      "change_type": "infra",
+      "proposed_change_text": "Restart generator service component for BOM-04"
+    }
+  ],
+  "risks": [
+    {
+      "risk": "Generator restart might briefly delay subsequent scan batches.",
+      "likelihood": "low",
+      "mitigation": "Monitor generator logs immediately after restart to confirm scan transmission resumes."
+    }
+  ],
+  "impact": {
+    "affected_components": [
+      "generator",
+      "ingestion",
+      "etl"
+    ],
+    "affected_hubs_or_packages": "16 scans across 16 unique packages were affected at hub BOM-04 during the incident period [E17].",
+    "expected_downtime": "none, service restart can be done with zero downtime.",
+    "business_impact": "Minor telemetry interruption for hub BOM-04 with no data loss of previously committed records."
+  },
+  "validation_approach": [
+    "Check generator service health and logs every 1 minute for 5 minutes to confirm error-free scan transmission from all 10 hubs.",
+    "Run SQL query SELECT count(*), count(DISTINCT hub_id) FROM scan_events WHERE event_ts >= '2026-12-28T14:45:00Z'; to verify all 10 hubs are active and scan volume returns to normal baseline levels (approx 500+ scans per 5 minutes). Wait 5 minutes based on the 2-minute generator send interval."
+  ],
+  "rollback_plan": [
+    "If generator restart fails to restore scan transmission from BOM-04, roll back to the previous stable generator container image or configuration, and escalate to the generator engineering team."
+  ],
+  "alternatives_considered": [
+    {
+      "option": "Do nothing and wait for generator recovery",
+      "why_not_chosen": "Leaving BOM-04 down causes ongoing packet scan losses and delays tracking updates."
+    }
+  ],
+  "confidence": 0.85,
+  "evidence_ids": [
+    "E2",
+    "E6",
+    "E14",
+    "E15",
+    "E16",
+    "E17"
+  ]
+}

@@ -1,0 +1,61 @@
+{
+  "incident_id": "INC-ALT-20261228-151123",
+  "summary": "Revert the ingestion service configuration setting poll_every_seconds from 300 back to 2 to eliminate ingestion lag and process waiting scans immediately.",
+  "proposed_actions": [
+    {
+      "step": 1,
+      "description": "Restore poll_every_seconds back to its original normal value of 2 seconds in the ingestion service configuration.",
+      "target_component": "ingestion",
+      "change_type": "config",
+      "proposed_change_text": "poll_every_seconds: 300 -> 2"
+    },
+    {
+      "step": 2,
+      "description": "Verify that the ingestion service picks up and processes all accumulated waiting scans immediately after the config change.",
+      "target_component": "ingestion",
+      "change_type": "ops",
+      "proposed_change_text": "Monitor logs for 'Saved X scans, 0 waiting' messages."
+    }
+  ],
+  "risks": [
+    {
+      "risk": "Reverting poll interval to 2 seconds may increase database read frequency and load.",
+      "likelihood": "low",
+      "mitigation": "Monitor database CPU and connection pool metrics closely after reverting the poll interval to ensure database can handle 2-second polling frequency."
+    }
+  ],
+  "impact": {
+    "affected_components": [
+      "ingestion service",
+      "database scan_events table"
+    ],
+    "affected_hubs_or_packages": "291 waiting parcels affected out of 293 total recent scans since the config change [E14]",
+    "expected_downtime": "none, configuration change can be applied hot or with an immediate service restart",
+    "business_impact": "Restores normal real-time ingestion of package scans, reducing ingestion lag from ~147 seconds back to normal ~3 seconds."
+  },
+  "validation_approach": [
+    "Check the ingestion_lag_seconds metric and ensure it returns to the normal baseline of ~3 seconds within 5 minutes.",
+    "Check ingestion service logs for successful batch processing and 0 waiting scans.",
+    "Verify via SQL that scan_events table has ingested_ts populated for all recent scan events."
+  ],
+  "rollback_plan": [
+    "If reverting poll_every_seconds to 2 causes database overload or errors, temporarily set poll_every_seconds to 10 seconds as a compromise, and notify the engineering team."
+  ],
+  "alternatives_considered": [
+    {
+      "option": "Keep poll interval at 300s to reduce database load",
+      "why_not_chosen": "It causes severe ingestion lag of over 140 seconds and delays package tracking updates significantly, violating platform SLAs."
+    },
+    {
+      "option": "Restart the ingestion service without changing configuration",
+      "why_not_chosen": "Restarting does not address the root cause, which is a faulty configuration setting (poll_every_seconds: 300)."
+    }
+  ],
+  "confidence": 0.95,
+  "evidence_ids": [
+    "E2",
+    "E9",
+    "E12",
+    "E14"
+  ]
+}

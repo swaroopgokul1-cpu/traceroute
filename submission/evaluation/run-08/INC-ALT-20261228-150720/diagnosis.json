@@ -1,0 +1,57 @@
+{
+  "incident_id": "INC-ALT-20261228-150720",
+  "is_real_incident": true,
+  "failure_class": "infrastructure",
+  "severity": "high",
+  "affected_component": "etl",
+  "incident_start_ts": "2026-12-28T15:00:18Z",
+  "root_cause": "The ETL service lost database access due to password authentication failure for user etl_app following password expiration at 2026-12-28T15:00:18Z, preventing ETL runs from processing shipment updates while upstream db and carrier_api services remained healthy.",
+  "causal_chain": [
+    {
+      "claim": "The database password for user etl_app expired at 2026-12-28T15:00:18Z, while db and carrier_api services remained healthy.",
+      "evidence_ids": [
+        "E6",
+        "E9",
+        "E10"
+      ]
+    },
+    {
+      "claim": "Starting at 15:00:45Z, ETL runs failed with password authentication errors and could not update shipments.",
+      "evidence_ids": [
+        "E6"
+      ]
+    },
+    {
+      "claim": "Without ETL processing updates, shipment delivery records stopped updating, causing the on-time delivery rate metric to drop.",
+      "evidence_ids": [
+        "E2",
+        "E6"
+      ]
+    }
+  ],
+  "confidence": 0.95,
+  "evidence_ids": [
+    "E2",
+    "E6",
+    "E9",
+    "E10"
+  ],
+  "missing_evidence": [],
+  "timeline": [
+    {
+      "ts": "2026-12-28T14:59:55Z",
+      "event": "Database notice logged that password for user etl_app expires",
+      "evidence_id": "E6"
+    },
+    {
+      "ts": "2026-12-28T15:00:45Z",
+      "event": "ETL run fails with password authentication error",
+      "evidence_id": "E6"
+    },
+    {
+      "ts": "2026-12-28T15:07:20Z",
+      "event": "Alert fires for low on_time_rate",
+      "evidence_id": "E2"
+    }
+  ]
+}

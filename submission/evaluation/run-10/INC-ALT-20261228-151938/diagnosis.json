@@ -1,0 +1,53 @@
+{
+  "incident_id": "INC-ALT-20261228-151938",
+  "is_real_incident": true,
+  "failure_class": "upstream_source",
+  "severity": "medium",
+  "affected_component": "carrier_api",
+  "incident_start_ts": "2026-12-28T15:05:00Z",
+  "root_cause": "Upstream carrier_api rate-limiting (HTTP 429 Too Many Requests) caused delays in ETL processing of shipment delivery confirmations, leading to a temporary drop in the on-time delivery rate metric.",
+  "causal_chain": [
+    {
+      "claim": "Carrier API returned HTTP 429 Too Many Requests errors starting around 15:13 UTC, delaying delivery status confirmations.",
+      "evidence_ids": [
+        "E9"
+      ]
+    },
+    {
+      "claim": "ETL job failed to confirm deliveries promptly, resulting in delayed processing of shipment delivery timestamps.",
+      "evidence_ids": [
+        "E2",
+        "E9"
+      ]
+    },
+    {
+      "claim": "On-time delivery rate metric dropped below baseline at 15:05 UTC.",
+      "evidence_ids": [
+        "E2"
+      ]
+    }
+  ],
+  "confidence": 0.85,
+  "evidence_ids": [
+    "E2",
+    "E9"
+  ],
+  "missing_evidence": [],
+  "timeline": [
+    {
+      "ts": "2026-12-28T15:05:00Z",
+      "event": "On-time delivery rate dropped to 0.896 at 15:05 UTC.",
+      "evidence_id": "E2"
+    },
+    {
+      "ts": "2026-12-28T15:13:33Z",
+      "event": "ETL logs began reporting HTTP 429 Too Many Requests from carrier_api.",
+      "evidence_id": "E9"
+    },
+    {
+      "ts": "2026-12-28T15:19:38Z",
+      "event": "Alert ALT-20261228-151938 fired for low on-time rate.",
+      "evidence_id": "E2"
+    }
+  ]
+}

@@ -12,13 +12,13 @@ OPTIONS = {
     "client.toolbarMode": "minimal",
     "theme.base": "light",
     "theme.primaryColor": "#0B6E6E",
-    "theme.backgroundColor": "#F4F7FA",
+    "theme.backgroundColor": "#F7F9FB",
     "theme.secondaryBackgroundColor": "#E8EEF4",
     "theme.textColor": "#18233A",
     "theme.borderColor": "#C9D2DF",
-    "theme.baseRadius": "6px",
-    "theme.font": "'Segoe UI', system-ui, sans-serif",
-    "theme.headingFont": "Bahnschrift, 'DIN Alternate', 'Roboto Condensed', 'Segoe UI', sans-serif",
+    "theme.baseRadius": "10px",
+    "theme.font": "'Instrument Sans', system-ui, sans-serif",
+    "theme.headingFont": "'Instrument Sans', system-ui, sans-serif",
 }
 
 if __name__ == "__main__":

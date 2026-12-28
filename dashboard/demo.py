@@ -17,7 +17,7 @@ STOPS = [
 
 
 @st.fragment(run_every=2)      # only this panel is redrawn every 2 seconds, not the whole page
-def show_demo_panel() -> None:
+def show_demo_panel(technical: bool = False) -> None:
     job = lab.job
     if st.session_state.get("last_job") != job:
         finished = st.session_state.get("last_job") is not None
@@ -37,8 +37,8 @@ def show_demo_panel() -> None:
 
     problem = ""
     with st.container(border=True, key="journey"):
-        st.subheader("Try it live")
-        show_route(STOPS, stop)
+        st.subheader("Live run" if technical else "Try it live")
+        show_route(STOPS, stop, busy=bool(job) or stop == 1, short=technical)
 
         if job == "inject":
             st.markdown("**Breaking something at random.** This takes a few seconds.")
@@ -82,7 +82,8 @@ def show_demo_panel() -> None:
                 if st.button("Repair practice system", icon=":material/build:",
                              type="primary" if stop == 4 else "secondary", disabled=bool(job)):
                     problem = lab.repair()
-        st.caption("These buttons only touch a practice system. The agent cannot use them.")
+        st.caption("These buttons only touch a practice system. The agent cannot use them."
+                   + (" Same as: make random-incident, python -m agent.run, make reset." if technical else ""))
     if problem:
         st.error(problem)
     elif lab.job != job:

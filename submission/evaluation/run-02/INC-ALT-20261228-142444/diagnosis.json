@@ -1,0 +1,62 @@
+{
+  "incident_id": "INC-ALT-20261228-142444",
+  "is_real_incident": false,
+  "failure_class": "false_alarm",
+  "severity": "none",
+  "affected_component": "generator",
+  "incident_start_ts": "2026-12-28T14:20:04Z",
+  "root_cause": "An approved, planned inventory count config change in the generator service at 14:20:04Z paused arrival and departure scans at all hubs, resulting in a temporary, expected drop in scan volume that triggered the alert.",
+  "causal_chain": [
+    {
+      "claim": "A planned inventory count config change at 14:20:04Z paused arrival and departure scans at all hubs.",
+      "evidence_ids": [
+        "E10"
+      ]
+    },
+    {
+      "claim": "SQL query confirms arrival and departure scan events cease entirely after 14:20:05Z while other scan types continue, verifying the planned configuration change.",
+      "evidence_ids": [
+        "E10",
+        "E13"
+      ]
+    },
+    {
+      "claim": "This expected pause in specific scan types caused the temporary drop in total scan volume that triggered the alert.",
+      "evidence_ids": [
+        "E2",
+        "E10",
+        "E13"
+      ]
+    }
+  ],
+  "confidence": 0.95,
+  "evidence_ids": [
+    "E2",
+    "E5",
+    "E10",
+    "E13"
+  ],
+  "missing_evidence": [],
+  "timeline": [
+    {
+      "ts": "2026-12-28T10:00:00Z",
+      "event": "Scan volume begins natural hourly variation and decline",
+      "evidence_id": "E5"
+    },
+    {
+      "ts": "2026-12-28T14:20:04Z",
+      "event": "Planned inventory count config change pauses arrival and departure scans at all hubs",
+      "evidence_id": "E10"
+    },
+    {
+      "ts": "2026-12-28T14:20:05Z",
+      "event": "Arrival and departure scans cease in database",
+      "evidence_id": "E13"
+    },
+    {
+      "ts": "2026-12-28T14:24:44Z",
+      "event": "Scan volume alert fires (323 scans vs 520.5 baseline)",
+      "evidence_id": "E2"
+    }
+  ]
+}

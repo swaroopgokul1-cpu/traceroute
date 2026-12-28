@@ -65,7 +65,7 @@ flowchart LR
 
 - at most 12 AI calls and 15 lookups per incident, plus a few extra lookups only for required checks
 - at least two competing explanations
-- an alert can't be dismissed until basic checks are done, and every dismissal is challenged once
+- an alert can't be dismissed until basic checks are done, and every dismissal is challenged and must be tested with a new query
 - every claim must cite evidence that the agent really retrieved. Past incidents are only hints
 - a plan needs risks, impact, checks, a way to undo it, alternatives and evidence
 - below 0.5 confidence, only read-only follow-up checks may be suggested
@@ -99,7 +99,7 @@ make up
 
 Open `.env` and paste your key after `GEMINI_API_KEY=`.
 
-**On the page:** run `make dashboard` and open <http://localhost:8501>. Under **Try it live**, the page takes you through five steps and always shows the next button:
+**On the page:** run `make dashboard` and open <http://localhost:8501>. The switch at the top changes the page between **Simple** (plain words, one step at a time) and **Technical** (failure class, confidence, causal chain, hypotheses, evidence, queries and raw JSON). Under **Try it live**, the page takes you through five steps and always shows the next button:
 
 1. **Break:** click **Inject random incident**. The page doesn't tell you what broke.
 2. **Alert:** wait 2 to 8 minutes for monitoring to notice.
@@ -107,7 +107,7 @@ Open `.env` and paste your key after `GEMINI_API_KEY=`.
 4. **Decide:** click **Review and decide**, read the plan, then approve, reject or send it back.
 5. **Repair:** click **Repair practice system** before you start again.
 
-![The TraceRoute page, with the five steps and the first button](docs/dashboard.png)
+![The TraceRoute page in the Simple view, with the switch, the five steps and the first button](docs/dashboard.png)
 
 **In the terminal:**
 
@@ -225,19 +225,30 @@ Each run takes about 8 minutes. The true answer is opened only after the agent h
 
 ### Results
 
-<!-- RESULTS -->
-Three runs of the full system on the live platform, 28 December 2026, with `gemini-3.5-flash-lite`:
+The final agent ran once on each of the 12 kinds of fault, on the live platform, on 28 December 2026 with `gemini-3.5-flash-lite`:
 
-| Incident | True fault | Cause, class and component | Confidence | Lookups | Time |
-|---|---|---|---|---|---|
-| [`...114914`](submission/INC-ALT-20261228-114914/) | `bad_sql_in_etl` | Correct | 0.95 | 10 | 55 s |
-| [`...120533`](submission/INC-ALT-20261228-120533/) | `timezone_code_bug` | Correct | 0.90 | 16 | 27 s |
-| [`...122556`](submission/INC-ALT-20261228-122556/) (secret) | `stuck_ingestion` | Correct | 0.95 | 13 | 34 s |
+| Measure | Result |
+|---|---|
+| Recognised as a real incident or a false alarm | **11 of 12** |
+| Also the right type and component | **9 of 12** |
+| Start time within 10 minutes | 10 of 11 |
+| Claims that cite evidence it really retrieved | 82 of 82 |
+| Plans with risks, impact, checks and a way back | 12 of 12 |
+| Average per incident | 46 seconds, 13.6 lookups, 178,737 tokens in, 3,068 out |
 
-Three runs are too few to give a success rate. In Level 1, the submitted version passed 5 of 6 faults, and 10 of 15 runs passed when every earlier attempt is counted ([Level 1 results](eval/results_level1.md)).
-<!-- /RESULTS -->
+The three misses:
 
-**What the first two runs taught us.** The causes were right, but both plans suggested re-applying the faulty release as a way to undo the fix, and neither counted the affected parcels. The agent now has to avoid bringing back the known cause, check the repaired data, and count what was affected. The third run used that version.
+| Fault | What the agent said | Why it counts as wrong |
+|---|---|---|
+| `duplicate_or_null_data` | False alarm: scanners sent a backlog after a restart | One hub was sending every scan 5 times. **A real incident was missed** |
+| `real_hub_outage` | Hub BOM-04 stopped sending scans | It named the generator service as the component, not the hub |
+| `schema_change` | Scanners started sending `DELIVERED` in capitals, which the ETL skips | Right cause, but it chose `code_regression` instead of `data_quality` |
+
+**Confidence is not a reliable warning.** It averaged 0.93 on right and on wrong answers, so a person must check the evidence. One run per fault is also a small sample.
+
+Every run is kept: [final scores](eval/results.md), [reasoning traces](submission/evaluation/), [two runs with an earlier agent](eval/results_earlier_agent.md) and [Level 1](eval/results_level1.md), where the submitted version passed 5 of 6 faults.
+
+**What testing changed.** Before this evaluation, the agent called a [real incident](submission/INC-ALT-20261228-134434/) a false alarm, because a safety check was skipped when it ran low on turns. Now every dismissal is challenged and must be tested with a new query, or it is reported as inconclusive. Earlier plans also suggested bringing back the faulty release as a way to undo the fix. The agent is now told not to, and code checks for it.
 
 ### Tests
 
@@ -264,6 +275,7 @@ make test
 
 - The checks prove that evidence exists and a plan is complete. They do not prove that either is right, so a person must review every plan.
 - Masking works by pattern, so an unlabelled secret or a person's name can get through. The agent does not mask the alert text.
+- It can still call a real problem a false alarm, as it did once in the final evaluation, and be just as confident when it is wrong.
 - Results come from a simulated platform and a small number of runs. The AI can answer differently each time, because temperature and seed are left at the provider's defaults.
 - Reviewers type their own name. There is no login.
 - Free Gemini keys have daily and per-minute limits.

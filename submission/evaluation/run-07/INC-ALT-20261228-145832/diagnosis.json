@@ -1,0 +1,37 @@
+{
+  "incident_id": "INC-ALT-20261228-145832",
+  "is_real_incident": true,
+  "failure_class": "infrastructure",
+  "severity": "high",
+  "affected_component": "database storage",
+  "incident_start_ts": "2026-12-28T14:56:00Z",
+  "root_cause": "Underlying database storage infrastructure degraded, causing extremely high disk write latency (average disk wait 2275 ms vs normally 4 ms), which stalled ingestion writes and spiked ingestion lag.",
+  "causal_chain": [
+    {
+      "claim": "Database disk wait time increased significantly from 4ms to 2275ms, causing slow writes.",
+      "evidence_ids": [
+        "E6"
+      ]
+    },
+    {
+      "claim": "Ingestion worker thread writes to the database slowly, backing up waiting scans and raising ingestion lag to ~80-100 seconds.",
+      "evidence_ids": [
+        "E5",
+        "E6"
+      ]
+    }
+  ],
+  "confidence": 0.9,
+  "evidence_ids": [
+    "E5",
+    "E6"
+  ],
+  "missing_evidence": [],
+  "timeline": [
+    {
+      "ts": "2026-12-28T14:56:40Z",
+      "event": "Ingestion lag metrics and logs indicate slow database disk writes beginning around 14:56 UTC.",
+      "evidence_id": "E6"
+    }
+  ]
+}

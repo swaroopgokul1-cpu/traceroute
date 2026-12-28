@@ -1,0 +1,66 @@
+{
+  "incident_id": "INC-ALT-20261228-141833",
+  "is_real_incident": true,
+  "failure_class": "code_regression",
+  "severity": "high",
+  "affected_component": "etl",
+  "incident_start_ts": "2026-12-28T14:12:08Z",
+  "root_cause": "A code release in the ETL service (commit a8206d7) deployed at 14:12:08 UTC introduced a regression in how time zones are handled, shifting delivered_ts by approximately +5.5 hours and causing on_time deliveries to be miscalculated as late.",
+  "causal_chain": [
+    {
+      "claim": "A code release for the etl service (commit a8206d7) occurred at 14:12:08 UTC, coinciding with the timing of the on_time_rate drop at 14:10 UTC.",
+      "evidence_ids": [
+        "E2",
+        "E11"
+      ]
+    },
+    {
+      "claim": "The etl update handles time zones, but subsequent shipments showed delivered_ts values shifted by +5.5 hours, causing on_time calculations to incorrectly flag parcels as delivered late.",
+      "evidence_ids": [
+        "E6",
+        "E11"
+      ]
+    },
+    {
+      "claim": "Upstream services ingestion and carrier_api were checked and found healthy with low latencies and no errors.",
+      "evidence_ids": [
+        "E16",
+        "E17",
+        "E18"
+      ]
+    },
+    {
+      "claim": "As a result, the on_time_rate metric dropped from ~0.94 to 0.615.",
+      "evidence_ids": [
+        "E2"
+      ]
+    }
+  ],
+  "confidence": 0.9,
+  "evidence_ids": [
+    "E2",
+    "E6",
+    "E11",
+    "E16",
+    "E17",
+    "E18"
+  ],
+  "missing_evidence": [],
+  "timeline": [
+    {
+      "ts": "2026-12-28T14:10:00Z",
+      "event": "On_time_rate metric starts dropping around 14:10 UTC.",
+      "evidence_id": "E2"
+    },
+    {
+      "ts": "2026-12-28T14:12:08Z",
+      "event": "ETL service deploy (commit a8206d7, \"Handle time zones in the shipment update\") occurred at 14:12:08 UTC.",
+      "evidence_id": "E11"
+    },
+    {
+      "ts": "2026-12-28T14:18:33Z",
+      "event": "Alert ALT-20261228-141833 fires reporting on_time_rate at 0.615.",
+      "evidence_id": "E2"
+    }
+  ]
+}

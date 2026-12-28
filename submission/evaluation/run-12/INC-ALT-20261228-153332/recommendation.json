@@ -1,0 +1,53 @@
+{
+  "incident_id": "INC-ALT-20261228-153332",
+  "summary": "Revert the label retry attempts configuration in the ingestion service from 5000 back to 3 to eliminate retry storms on malformed package labels.",
+  "proposed_actions": [
+    {
+      "step": 1,
+      "description": "Revert label retry attempts configuration setting in ingestion service from 5000 back to 3 to prevent excessive retry loops on unreadable labels.",
+      "target_component": "ingestion",
+      "change_type": "config",
+      "proposed_change_text": "label_attempts: 5000 -> 3"
+    }
+  ],
+  "risks": [
+    {
+      "risk": "Setting retry attempts back to 3 might cause genuinely damaged labels with temporary read errors to go to quarantine slightly sooner, though quarantine is standard handling.",
+      "likelihood": "low",
+      "mitigation": "The setting of 3 attempts was the stable default prior to the change and is sufficient for normal transient read errors."
+    }
+  ],
+  "impact": {
+    "affected_components": [
+      "ingestion",
+      "scan_events queue"
+    ],
+    "affected_hubs_or_packages": "64 packages scanned at hub BOM-04 during the incident window (E11)",
+    "expected_downtime": "none, configuration update applies dynamically or upon service restart",
+    "business_impact": "Restores normal scan ingestion latency and prevents queue buildup caused by protracted retries on malformed package labels."
+  },
+  "validation_approach": [
+    "Check ingestion logs for the absence of protracted retry loops for unreadable labels (E6).",
+    "Verify that ingestion lag metric returns to baseline of ~3.3 seconds within 5 minutes of applying the change (E2).",
+    "Query scan_events to confirm that all 64 packages scanned at hub BOM-04 during the incident window have successfully received an ingested_ts compared against historical pre-incident ingestion rates."
+  ],
+  "rollback_plan": [
+    "If ingestion fails or errors increase after reverting, keep label_attempts at 3 and check ingestion logs for other errors. Do not revert to 5000."
+  ],
+  "alternatives_considered": [
+    {
+      "option": "Increase retry timeout instead of reducing retry attempts",
+      "why_not_chosen": "Does not address the root cause of excessive retries on unreadable malformed labels, which could still lead to queue blocking under high volume."
+    },
+    {
+      "option": "Revert label retry configuration back to 3 attempts",
+      "why_not_chosen": "That is the primary action proposed; no other alternative configuration change is more direct or safer."
+    }
+  ],
+  "confidence": 0.95,
+  "evidence_ids": [
+    "E6",
+    "E9",
+    "E11"
+  ]
+}
