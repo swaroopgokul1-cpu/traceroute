@@ -3,6 +3,9 @@
 Plain code, not a model call, so it cannot be talked round. It checks that the plan is
 complete, that its evidence is real, and that a weak diagnosis never leads to a risky fix.
 It cannot judge whether the fix is a good idea. That is the human reviewer's job.
+
+find_weak_spots() looks for common weaknesses in a complete plan. It works from words, so it
+can be wrong. The agent is therefore asked to improve the plan once, and is never blocked by it.
 """
 from __future__ import annotations
 
@@ -100,3 +103,70 @@ def check_recommendation(plan: dict[str, Any], diagnosis: dict[str, Any],
                                 f"anything ({action['change_type']}). Make it a read-only check (ops) that "
                                 "collects missing evidence.")
     return plan, list(dict.fromkeys(problems)), corrected
+
+
+# ---------------------------------------------------------------- weak spots in a complete plan
+NOT_MEASURED = re.compile(r"\bnot (?:been )?(?:measured|counted|known)\b|\bunknown\b", re.I)
+DATA_WORDS = re.compile(r"\b(?:data|rows?|records?|values?|parcels?|packages?|shipments?|scans?|events?|duplicates?|"
+                        r"missing|completeness|backlog|null)\b", re.I)
+BRING_BACK = re.compile(r"\b(?:re-?(?:apply|deploy|release|install|introduce|activate)|roll(?:ing)? forward)", re.I)
+UNDOES_A_CHANGE = re.compile(r"\b(?:roll(?:ing)? ?back|revert|(?:previous|earlier) (?:release|version|deploy))", re.I)
+SAFE_WORDING = re.compile(r"\b(?:not|never|avoid|instead of|without|fixed|corrected|repaired)\b|n't\b", re.I)
+SETTING_CHANGE = re.compile(r"([\w.-]+)\s*[:=]\s*(\S+)\s*(?:->|\u2192)\s*\S+")
+
+BAD_UNDO = ("rollback_plan would bring back the known cause. Give a safe way back instead: return to a state that "
+            "your evidence shows was healthy, or stop the change, keep the service safe and call an engineer.")
+NO_DATA_CHECK = ("validation_approach only checks that the service runs. Also say how to check that the affected data "
+                 "is correct and complete, for example by comparing it with the source or with a healthy period.")
+NO_COUNT = ("impact.affected_hubs_or_packages is not measured. Count the affected parcels or hubs first, with one "
+            "read-only run_sql query over the incident period that counts only those showing the problem. Then give the number, what it counts, and its evidence "
+            "ID in square brackets. If it cannot be counted, write 'not measured' and say why.")
+
+
+def undo_brings_back_the_cause(plan: dict[str, Any], diagnosis: dict[str, Any]) -> bool:
+    """True if a rollback step seems to restore the setting or release that caused the incident."""
+    cause = " ".join([diagnosis["root_cause"], *(c["claim"] for c in diagnosis["causal_chain"])])
+
+    def mentions(text: str, word: str) -> bool:
+        return bool(re.search(rf"(?<![\w.]){re.escape(word)}(?![\w]|\.\w)", text, re.I))
+
+    undoes_a_change = any(UNDOES_A_CHANGE.search(a["description"] + " " + a["proposed_change_text"])
+                          for a in plan["proposed_actions"])
+    # Settings whose present value is part of the cause, as (name, bad value)
+    bad_settings = [(name, old.strip("\"'`,;"))
+                    for a in plan["proposed_actions"]
+                    for name, old in SETTING_CHANGE.findall(a["proposed_change_text"])]
+    bad_settings = [(n, v) for n, v in bad_settings if v and mentions(cause, v)]
+
+    for clause in re.split(r"[;,\n]|\.\s", "\n".join(plan["rollback_plan"])):
+        if SAFE_WORDING.search(clause):
+            continue
+        if undoes_a_change and BRING_BACK.search(clause):
+            return True
+        for name, value in bad_settings:
+            if mentions(clause, name) and re.search(
+                    rf"(?:\bto|->|\u2192|=|:)\s*[\"'`]?{re.escape(value)}(?![\w]|\.\w)", clause, re.I):
+                return True
+    return False
+
+
+def find_weak_spots(plan: dict[str, Any], diagnosis: dict[str, Any], can_count: bool) -> list[str]:
+    """Improvements to ask for once. Only for plans that propose a fix for a real incident."""
+    if not diagnosis["is_real_incident"] or plan["confidence"] < MIN_CONFIDENCE:
+        return []
+    spots = []
+    if undo_brings_back_the_cause(plan, diagnosis):
+        spots.append(BAD_UNDO)
+    if not DATA_WORDS.search(" ".join(plan["validation_approach"])):
+        spots.append(NO_DATA_CHECK)
+    if can_count and NOT_MEASURED.search(plan["impact"]["affected_hubs_or_packages"]):
+        spots.append(NO_COUNT)
+    return spots
+
+
+def warn_about_undo(plan: dict[str, Any]) -> dict[str, Any]:
+    """Tell the human reviewer when the doubtful undo step is still there."""
+    return {**plan, "risks": [*plan["risks"], {
+        "risk": "Automatic check: the undo plan may bring back the known cause of this incident.",
+        "likelihood": "medium",
+        "mitigation": "Read the undo steps carefully before approving, or send this back."}]}
