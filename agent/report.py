@@ -22,14 +22,40 @@ def _cite(ids: list[str]) -> str:
 
 
 def _code(value: Any) -> str:
-    text = dumps(value)
+    text = value if isinstance(value, str) else dumps(value)
     if len(text) > EXCERPT_CHARS:
         text = text[:EXCERPT_CHARS] + " ... (shortened, full version in trace.json)"
     return "```text\n" + text.replace("```", "'''") + "\n```"
 
 
+def _recommendation(r: dict[str, Any], check: dict[str, Any]) -> list[str]:
+    impact = r["impact"]
+    out = ["", "## Recommendation (for a human to decide)", "",
+           "**Nothing has been changed. The steps below are suggestions only.**", "",
+           f"{_inline(r['summary'])}", "",
+           f"Confidence in this plan: {r['confidence']:.2f} {_cite(r['evidence_ids'])}", "",
+           "### Suggested steps", ""]
+    if check["status"] == "replaced" and check["problems"]:
+        out[-2:-2] = ["The agent's own plan was rejected by the checker and is not shown. Reasons:", "",
+                      *[f"- {_inline(p)}" for p in check["problems"]], ""]
+    for a in r["proposed_actions"]:
+        out += [f"{a['step']}. **{_inline(a['description'])}** ({_inline(a['change_type'])}, "
+                f"{_inline(a['target_component'])})", "", _code(a["proposed_change_text"]), ""]
+    out += ["### Risks", "", "| Risk | Likelihood | How to reduce it |", "|---|---|---|"]
+    out += [f"| {_inline(x['risk'])} | {_inline(x['likelihood'])} | {_inline(x['mitigation'])} |" for x in r["risks"]]
+    out += ["", "### Impact", "",
+            f"- Components: {_inline(', '.join(impact['affected_components']) or 'not stated')}",
+            f"- Hubs or packages: {_inline(impact['affected_hubs_or_packages'] or 'not stated')}",
+            f"- Expected downtime: {_inline(impact['expected_downtime'] or 'not stated')}",
+            f"- Business impact: {_inline(impact['business_impact'] or 'not stated')}"]
+    out += ["", "### How to check that it worked", ""] + [f"- {_inline(v)}" for v in r["validation_approach"]]
+    out += ["", "### How to undo it", ""] + [f"- {_inline(v)}" for v in r["rollback_plan"]]
+    out += ["", "### Alternatives considered", ""]
+    return out + [f"- **{_inline(x['option'])}**: {_inline(x['why_not_chosen'])}" for x in r["alternatives_considered"]]
+
+
 def build_report(alert: dict[str, Any], outcome: Outcome, evidence: dict[str, dict[str, Any]],
-                 usage: dict[str, Any]) -> str:
+                 usage: dict[str, Any], changes: dict[str, Any] | None = None) -> str:
     v, d = outcome.verification, outcome.verification.diagnosis
     verdict = "Real incident" if d["is_real_incident"] else "Not an incident"
     out = [f"# Incident report: {_inline(d['incident_id'])}", "",
@@ -41,6 +67,13 @@ def build_report(alert: dict[str, Any], outcome: Outcome, evidence: dict[str, di
             ("Affected component", d["affected_component"]),
             ("Problem began", d["incident_start_ts"] or "not established")]:
         out.append(f"| {label} | {_inline(value)} |")
+
+    if changes:
+        out += ["", "## What changed after human review", "",
+                f"**The reviewer said:** {_inline(changes['reviewer_comment'])}", "",
+                f"**The agent answers:** {_inline(changes['response_to_reviewer'])}", ""]
+        out += [f"- {_inline(c['field'])}: {_inline(c['before'])} → {_inline(c['after'])}"
+                for c in changes["differences"]] or ["Nothing in the conclusion or the plan changed."]
 
     out += ["", "## Root cause", "", f"{_inline(d['root_cause'])}"]
     if v.reasons:
@@ -65,17 +98,22 @@ def build_report(alert: dict[str, Any], outcome: Outcome, evidence: dict[str, di
         out += [f"- {_inline(r['claim'] or '(empty)')} (cited: {_inline(', '.join(map(str, r['cited'])) or 'nothing')})"
                 for r in v.rejected_claims]
 
+    out += _recommendation(outcome.recommendation, outcome.plan_check)
+
     out += ["", "## Evidence", ""]
     for eid in d["evidence_ids"]:
         record = evidence[eid]
-        out += [f"### {eid}: {record['tool']}", "", "Arguments:", "", _code(record["args"]), "",
+        flag = " (contains suspicious text, not trusted)" if record.get("suspicious_content") else ""
+        out += [f"### {eid}: {record['tool']}{flag}", "", "Arguments:", "", _code(record["args"]), "",
                 "Result:", "", _code(record["result"]), ""]
     if not d["evidence_ids"]:
         out += ["No evidence is cited.", ""]
 
     out += ["## Run details", "",
-            f"- Model: {_inline(usage['model_version'] or usage['model'])}, prompt version {usage['prompt_version']}",
-            f"- Tools: {usage['tools_module']}, {usage['tool_calls']} data tool calls",
+            f"- Model: {_inline(usage['model_version'] or usage['model'])} ({usage['provider']})",
+            f"- Settings: temperature {usage['temperature']}, seed {usage['seed']}, thinking level {_inline(usage['effort'])}",
+            f"- Prompts: version {usage['prompt_version']}",
+            f"- Tools: {usage['tools_module']}, {usage['tool_calls']} data tool calls, {usage['llm_calls']} AI calls",
             f"- Tokens: {usage['input_tokens']} in, {usage['output_tokens']} out",
             f"- Time: {usage['time_taken_seconds']} s",
             f"- Ended because: {_inline(outcome.stop_reason)}", ""]

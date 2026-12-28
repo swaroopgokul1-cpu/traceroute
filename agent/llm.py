@@ -16,6 +16,9 @@ import anthropic
 
 MAX_OUTPUT_TOKENS = 20_000  # includes thinking; above ~21k the SDK requires streaming
 MAX_RETRIES = 3             # after a rate limit or temporary server error
+# Never sent, so the provider's defaults apply. Current Claude models reject them, and leaving
+# them out keeps both providers alike. Runs can therefore differ slightly.
+NOT_SET = "not set (provider default)"
 RATE_LIMIT_HELP = ("Rate limit reached (HTTP 429), still failing after 3 retries. Wait a few minutes. "
                    "If it keeps failing, the key's daily limit is used up.")
 
@@ -25,6 +28,7 @@ class LLMError(RuntimeError):
 
 
 class AnthropicLLM:
+    provider = "anthropic_api"
     sdk_version = f"anthropic {anthropic.__version__}"
 
     def __init__(self, model: str, effort: str | None = None):

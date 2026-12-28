@@ -9,13 +9,15 @@ from pathlib import Path
 from typing import Any
 
 from .contract import dumps, to_iso
+from .llm import MAX_OUTPUT_TOKENS, NOT_SET
 
-OUTPUT_FILES = ["trace.json", "usage.json", "diagnosis.json", "verification.json", "report.md"]
+OUTPUT_FILES = ["trace.json", "usage.json", "diagnosis.json", "recommendation.json", "changes.json", "verification.json", "report.md"]
 
 
 class Recorder:
-    def __init__(self, folder: Path, incident_id: str, alert: dict[str, Any], model: str,
-                 effort: str | None, sdk_version: str, tools_module: str, prompts: dict[str, str]):
+    def __init__(self, folder: Path, incident_id: str, alert: dict[str, Any], provider: str, model: str,
+                 effort: str | None, sdk_version: str, tools_module: str, prompts: dict[str, str],
+                 rerun: dict[str, Any] | None = None):
         folder.mkdir(parents=True, exist_ok=True)
         for name in OUTPUT_FILES:  # never mix files from two runs
             (folder / name).unlink(missing_ok=True)
@@ -29,9 +31,14 @@ class Recorder:
         digest = hashlib.sha256("\0".join(prompts.values()).encode("utf-8")).hexdigest()
         self.meta = {
             "incident_id": incident_id, "started_at": to_iso(datetime.now(timezone.utc)),
-            "model": model, "effort": effort or "model default", "tools_module": tools_module,
-            "prompt_version": digest[:12], "sdk_version": sdk_version,
+            "provider": provider, "model": model, "temperature": NOT_SET, "seed": NOT_SET, "effort": effort or "model default", "tools_module": tools_module,
+            "max_output_tokens": MAX_OUTPUT_TOKENS, "sdk_version": sdk_version,
+            "prompt_version": digest[:12],
+            "prompt_versions": {name: hashlib.sha256(text.encode("utf-8")).hexdigest()[:12]
+                                for name, text in prompts.items()},
         }
+        if rerun:
+            self.meta["rerun"] = rerun
         self.trace: dict[str, Any] = {**self.meta, "alert": alert, "prompts": prompts, "events": []}
         self.save()
 
@@ -65,10 +72,12 @@ class Recorder:
         t = self._tokens
         return {
             "incident_id": self.meta["incident_id"],
+            "started_at": self.meta["started_at"],
+            "provider": self.meta["provider"],
             "model": self.meta["model"],
             "model_version": ", ".join(sorted(self._versions)) or None,
-            "effort": self.meta["effort"],
-            "prompt_version": self.meta["prompt_version"],
+            **{key: self.meta[key] for key in ("temperature", "seed", "effort", "max_output_tokens",
+                                               "prompt_version", "prompt_versions")},
             "sdk_version": self.meta["sdk_version"],
             "tools_module": self.meta["tools_module"],
             "input_tokens": t["input_tokens"] + t["cache_creation_input_tokens"]
@@ -81,6 +90,7 @@ class Recorder:
             "tool_calls": sum(self._calls.values()),
             "tool_calls_by_name": dict(sorted(self._calls.items())),
             "time_taken_seconds": round(time.monotonic() - self._t0, 2),
+            **({"rerun": self.meta["rerun"]} if "rerun" in self.meta else {}),
             **self._finished,
         }
 

@@ -2,7 +2,7 @@
 from types import SimpleNamespace
 
 from agent.contract import SERVICES
-from agent.loop import MAX_MODEL_CALLS, MAX_TOOL_CALLS, Investigation
+from agent.loop import INVESTIGATION_CALLS, MAX_TOOL_CALLS, Investigation
 
 DISMISS = {"is_real_incident": False, "failure_class": "false_alarm", "confidence": 0.9}
 
@@ -14,7 +14,9 @@ def investigation(records, calls_used=4, model_calls=3):
     run.calls_used, run.model_calls = calls_used, model_calls
     run.detection, run.hypotheses, run.calls_at_hypotheses = {"x": 1}, [{"x": 1}], 0
     run.extra_calls, run.dismissals_refused, run.challenged, run.revisions = 0, 0, False, 0
-    run.toolbox = SimpleNamespace(evidence={f"E{i}": r for i, r in enumerate(records, 1)})
+    run.map_asked = run.upstream_asked = False
+    run.toolbox = SimpleNamespace(evidence={f"E{i}": r for i, r in enumerate(records, 1)},
+                                  available=[], log_services=[*SERVICES, "carrier_api"])
     run.submitted = None
 
     def verify(args):
@@ -63,7 +65,7 @@ def test_every_dismissal_is_challenged_once_then_allowed():
 
 
 def test_unchecked_dismissal_at_the_last_turn_is_not_certain():
-    run = investigation([], model_calls=MAX_MODEL_CALLS)
+    run = investigation([], model_calls=INVESTIGATION_CALLS)
     text, is_error = run._submit(DISMISS)
     assert not is_error
     assert run.submitted["confidence"] < 0.5 and len(run.submitted["missing_evidence"]) == 5

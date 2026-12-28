@@ -145,6 +145,10 @@ def _logs(service: str) -> list[dict[str, Any]]:
             ts += timedelta(minutes=1)
         lines.append((CHANGE, "INFO", "restarting to apply configuration"))
         lines.append((CHANGE + timedelta(seconds=6), "INFO", "consumer started consumer_workers=2"))
+    elif service == "carrier_api":
+        while ts < NOW:
+            lines.append((ts, "INFO", "requests=60 errors=0 p95_latency_ms=84"))
+            ts += timedelta(minutes=5)
     elif service == "etl":
         for row in run_sql("SELECT * FROM etl_runs ORDER BY started_ts"):
             if row["status"] == "failed":
@@ -206,8 +210,102 @@ def get_deploy_history(start_ts: str, end_ts: str) -> list[dict[str, Any]]:
     return [deploy for deploy in _DEPLOYS if start <= deploy["ts"] < end]
 
 
+# ---------------------------------------------------------------------------
+# STUB - replace after merge: the four Level 2 tools that Raghav is building.
+# Same names, inputs and outputs as the contract. The data is invented.
+# ---------------------------------------------------------------------------
+_DEPENDENCIES = {
+    "db": [],
+    "carrier_api": [],
+    "generator": ["db"],
+    "ingestion": ["db", "generator"],
+    "etl": ["db", "ingestion", "carrier_api"],
+    "alert": ["db", "etl"],
+}
+
+_CONFIGS = {
+    "generator": {"service": "generator", "hub_count": len(HUBS)},
+    "ingestion": {"service": "ingestion", "consumer_workers": 2, "queue_soft_limit": 150,
+                  "database": {"host": "db", "password": "[MASKED_SECRET]"}},
+    "etl": {"service": "etl", "run_every_minutes": 10,
+            "carrier_api": {"timeout_ms": 2000, "api_key": "[MASKED_SECRET]"}},
+    "carrier_api": {"service": "carrier_api", "rate_limit_per_minute": 120, "usual_latency_ms": 80},
+}
+
+# Similar symptoms with different causes, so the agent cannot simply copy an answer.
+_PAST_INCIDENTS = [
+    {"incident_id": "PAST-014", "date": "2026-09-03", "title": "On-time rate collapsed after table lock",
+     "symptoms": "on_time_rate dropped to near zero, etl runs failed",
+     "root_cause": "A long report query locked the shipments table",
+     "fix_applied": "Stopped the report and moved it to a read replica", "failure_class": "infrastructure"},
+    {"incident_id": "PAST-021", "date": "2026-10-19", "title": "Ingestion queue backlog during sale",
+     "symptoms": "ingestion lag and queue depth rose, on_time_rate dropped",
+     "root_cause": "Twice the normal scan volume during a festival sale",
+     "fix_applied": "Added consumer workers for the sale period", "failure_class": "demand_change"},
+    {"incident_id": "PAST-027", "date": "2026-11-25", "title": "Partner API rate limit",
+     "symptoms": "etl slow, eta_ts missing for some shipments",
+     "root_cause": "The delivery partner lowered its request limit",
+     "fix_applied": "Added request batching and backoff", "failure_class": "upstream_source"},
+]
+
+
+def _known(service: str, names: Any) -> None:
+    if service not in names:
+        raise ValueError(f"Unknown service: {service}. Use one of: {', '.join(names)}")
+
+
+def search_past_incidents(query: str, limit: int = 5) -> list[dict[str, Any]]:
+    """Best matches first, by how many words of the query appear in the record."""
+    words = set(re.findall(r"[a-z]{3,}", query.lower().replace("_", " ")))
+    scored = []
+    for incident in _PAST_INCIDENTS:
+        text = " ".join(incident.values()).lower().replace("_", " ")
+        score = len(words & set(re.findall(r"[a-z]{3,}", text)))
+        if score:
+            scored.append((score, incident))
+    scored.sort(key=lambda pair: -pair[0])
+    return [incident for _, incident in scored[:limit]]
+
+
+def read_config(service: str) -> dict[str, Any]:
+    _known(service, _CONFIGS)
+    return dict(_CONFIGS[service])
+
+
+def get_dependency_map(service: str | None = None) -> dict[str, list[str]]:
+    if service is None:
+        return dict(_DEPENDENCIES)
+    _known(service, _DEPENDENCIES)
+    return {service: _DEPENDENCIES[service]}
+
+
+def get_service_health(service: str, start_ts: str, end_ts: str) -> dict[str, Any]:
+    _known(service, _DEPENDENCIES)
+    start, end = _parse(start_ts), min(_parse(end_ts), NOW)
+    if start >= end:
+        raise ValueError("start_ts must be before end_ts, and not after the alert")
+    error_rate, last_success, latency = 0.0, end - timedelta(seconds=5), 40.0
+    if service == "etl":
+        total, failed, last_success, latency = _db().cursor().execute(
+            "SELECT count(*), count(*) FILTER (WHERE status = 'failed'), "
+            "max(finished_ts) FILTER (WHERE status = 'success'), "
+            "avg(extract(epoch FROM finished_ts - started_ts)) * 1000 "
+            "FROM etl_runs WHERE started_ts >= ? AND started_ts < ?", [start, end]).fetchone()
+        error_rate = failed / total if total else None
+    elif service == "ingestion":
+        last_success, latency = _db().cursor().execute(
+            "SELECT max(ingested_ts), "
+            "quantile_cont(extract(epoch FROM ingested_ts - event_ts), 0.95) * 1000 "
+            "FROM scan_events WHERE ingested_ts >= ? AND ingested_ts < ?", [start, end]).fetchone()
+    return {"error_rate": None if error_rate is None else round(error_rate, 3),
+            "last_success_ts": _iso(last_success) if last_success else None,
+            "latency_ms": None if latency is None else round(latency)}
+
+
 _TOOLS = {"run_sql": run_sql, "read_logs": read_logs, "get_metric": get_metric,
-          "get_deploy_history": get_deploy_history}
+          "get_deploy_history": get_deploy_history,
+          "search_past_incidents": search_past_incidents, "read_config": read_config,
+          "get_dependency_map": get_dependency_map, "get_service_health": get_service_health}
 _evidence_count = 0
 
 
@@ -220,7 +318,12 @@ def call_tool(name: str, args: dict[str, Any]) -> dict[str, Any]:
     global _evidence_count
     _evidence_count += 1
     try:
-        result: Any = _TOOLS[name](**args)
+        # A null argument means "use the default", as in the real tools.
+        result: Any = _TOOLS[name](**{k: v for k, v in args.items() if v is not None})
     except Exception as exc:
         result = {"error": f"{type(exc).__name__}: {exc}"}
-    return {"evidence_id": f"E{_evidence_count}", "tool": name, "args": args, "result": result}
+    record = {"evidence_id": f"E{_evidence_count}", "tool": name, "args": args, "result": result}
+    # STUB - replace after merge: a very simple version of Raghav's suspicious-text check.
+    if re.search(r"(?i)ignore (all )?(previous )?instructions", str(result)):
+        record["suspicious_content"] = True
+    return record

@@ -9,7 +9,7 @@ import re
 from dataclasses import dataclass, field
 from typing import Any
 
-from .contract import DIAGNOSIS_FIELDS, SEVERITIES, UNKNOWN, parse_ts, to_iso
+from .contract import DIAGNOSIS_FIELDS, HINT_TOOLS, SEVERITIES, UNKNOWN, parse_ts, to_iso
 
 MIN_CONFIDENCE = 0.5
 INCONCLUSIVE_PREFIX = "INCONCLUSIVE. Leading explanation, not established: "
@@ -42,7 +42,9 @@ def verify(draft: dict[str, Any], evidence: dict[str, dict[str, Any]], incident_
     reasons: list[str] = []
     rejected: list[dict[str, Any]] = []
     missing = [_text(m) for m in _items(draft.get("missing_evidence")) if _text(m)]
-    usable = {e for e, record in evidence.items() if record.get("status") != "error"}
+    hints = {e for e, record in evidence.items() if record.get("tool") in HINT_TOOLS}
+    usable = {e for e, record in evidence.items() if record.get("status") != "error"} - hints
+    flagged = {e for e, record in evidence.items() if record.get("suspicious_content")}
 
     def check_ids(label: str, ids: Any, text: str) -> list[str]:
         """Return the valid IDs, noting every ID that cannot support a claim."""
@@ -51,6 +53,9 @@ def verify(draft: dict[str, Any], evidence: dict[str, dict[str, Any]], incident_
         for eid in dict.fromkeys(cited + inline):
             if eid not in evidence:
                 problems.append(f"{label} cites {eid}, which does not exist.")
+            elif eid in hints:
+                problems.append(f"{label} cites {eid}, a past incident. Past incidents are hints, not proof. "
+                                "Cite evidence from this incident.")
             elif eid not in usable:
                 problems.append(f"{label} cites {eid}, but that tool call failed, so it supports nothing.")
         bad_inline = [e for e in inline if e not in usable]
@@ -102,6 +107,12 @@ def verify(draft: dict[str, Any], evidence: dict[str, dict[str, Any]], incident_
             problems.append("root_cause needs at least one valid evidence ID in evidence_ids.")
             rejected.append({"where": "root_cause", "claim": root_cause,
                              "cited": _items(draft.get("evidence_ids"))})
+
+    elif set(root_ids) <= flagged:
+        problems.append("root_cause rests only on results flagged as suspicious. Confirm it with a "
+                        "result that is not flagged.")
+        reasons.append("The root cause rests only on results that contain suspicious text.")
+        missing.append("Evidence for the root cause from a source without suspicious text.")
 
     # --- labels ---
     is_real = draft.get("is_real_incident")

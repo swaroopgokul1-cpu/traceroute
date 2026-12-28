@@ -27,6 +27,7 @@ class Reply(list):
 
 
 class GeminiLLM:
+    provider = "gemini"
     sdk_version = f"google-genai {genai.__version__}"
 
     def __init__(self, api_key: str, model: str, effort: str | None = None):
