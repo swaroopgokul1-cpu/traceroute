@@ -16,4 +16,5 @@ carrier_api:
   base_url: http://carrier_api:8080
   timeout_ms: 2000
   retries: 2
+  parcels_per_request: 5
   api_key: "FAKE-carrier-key-7d41c09be2"

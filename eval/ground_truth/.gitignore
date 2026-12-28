@@ -1,0 +1,2 @@
+# Answers are made when a fault is injected. Never commit them.
+*.json

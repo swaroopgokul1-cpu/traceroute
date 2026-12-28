@@ -60,11 +60,13 @@ def scan_volume(connection, now):
                  and current.get(hub, 0) < 0.2 * (first.get(hub, 0) + second.get(hub, 0)) / 2
                  for hub in first)
     usual = (sum(first.values()) + sum(second.values())) / 2
-    if silent or sum(current.values()) < 0.7 * usual:
+    total = sum(current.values())
+    if silent or total < 0.7 * usual or total > 1.4 * usual:
         value = sum(count(5, 0).values())
         usual = (sum(count(5, 1).values()) + sum(count(5, 2).values())) / 2
-        return value, usual, "Scan volume in the last 5 minutes is " \
-                             f"{100 * (1 - value / usual):.0f}% below normal for this time of day"
+        change = 100 * (value / usual - 1)
+        return value, usual, f"Scan volume in the last 5 minutes is {abs(change):.0f}% " \
+                             f"{'above' if change > 0 else 'below'} normal for this time of day"
 
 
 def on_time_rate(connection, now):

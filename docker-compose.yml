@@ -23,6 +23,7 @@ x-worker: &worker
     - ./platform:/app/platform
     - ./logs:/app/logs
     - ./alerts:/app/alerts
+    - ./eval/ground_truth:/app/eval/ground_truth
 
 services:
   db:
@@ -58,6 +59,10 @@ services:
   etl:
     <<: *worker
     command: ["python", "platform/etl.py"]
+
+  carrier_api:
+    <<: *worker
+    command: ["python", "platform/carrier_api.py"]
 
   alert:
     <<: *worker
