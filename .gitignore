@@ -8,6 +8,7 @@ logs/*
 !logs/.gitkeep
 traces/*
 !traces/.gitkeep
+approvals/
 
 # Python
 __pycache__/

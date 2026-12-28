@@ -4,7 +4,7 @@ PY := $(shell test -x .venv/bin/python && echo .venv/bin/python || echo python3)
 WORKERS := generator ingestion etl carrier_api alert
 RUN := docker compose exec -T generator python
 
-.PHONY: setup up down reset inject random-incident reveal check demo eval live dashboard test logs clean
+.PHONY: setup up down reset inject random-incident reveal check demo eval live dashboard control test logs clean
 
 # Makes .env and the Python environment if they are missing.
 setup:
@@ -57,8 +57,12 @@ eval:
 live:
 	$(PY) -m eval.live $(FAULTS)
 
-# Guided page at http://localhost:8050. Keep it open in its own Terminal window.
+# Approve, reject or send back the agent's suggestions, at http://localhost:8501.
 dashboard:
+	$(PY) -m dashboard
+
+# The guided Level 1 page for breaking things, at http://localhost:8050.
+control:
 	$(PY) -m dashboard.server
 
 # Runs every automatic test, then checks each part against CONTRACT.md.
