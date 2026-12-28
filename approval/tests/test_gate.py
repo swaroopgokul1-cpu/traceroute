@@ -169,8 +169,11 @@ def test_gate_code_has_no_way_to_change_the_system():
 
 # ------------------------------------------------ send back: the agent looks again, then stops again
 
-def test_send_back_makes_a_new_pending_version(pending, monkeypatch):
-    monkeypatch.setattr(rerun, "agent_is_ready", lambda: False)         # use the stub
+def test_send_back_makes_a_new_pending_version(pending, trace, monkeypatch):
+    def pretend_agent(command, **options):
+        package.create(INCIDENT, DIAGNOSIS, RECOMMENDATION, trace, {})
+        return subprocess.CompletedProcess(command, 0, "", "")
+    monkeypatch.setattr(subprocess, "run", pretend_agent)
     sent = decide(INCIDENT, "send_back", "Hrithik", "Check ingestion again")
     assert sent["status"] == "sent_back"
     new = rerun.rerun_agent(sent, "Check ingestion again")
@@ -191,7 +194,6 @@ def test_only_the_agent_can_be_started_and_a_comment_is_never_a_command(pending,
     def fake_run(command, **options):
         started.append((command, options))
         return subprocess.CompletedProcess(command, 1, "", "stopped by the test")
-    monkeypatch.setattr(rerun, "agent_is_ready", lambda: True)
     monkeypatch.setattr(subprocess, "run", fake_run)
     comment = "check etl & del /q * ; rm -rf /"
     sent = decide(INCIDENT, "send_back", "Hrithik", comment)

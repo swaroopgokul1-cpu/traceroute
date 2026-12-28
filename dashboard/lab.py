@@ -25,7 +25,7 @@ TIMEOUT_SECONDS = 900
 DOCKER = ["docker", "compose"]
 INJECT = [[*DOCKER, "exec", "-T", "generator", "python", "platform/inject_fault.py", "random"]]
 REPAIR = [
-    [*DOCKER, "stop", "generator", "ingestion", "etl", "alert"],
+    [*DOCKER, "stop", "generator", "ingestion", "etl", "alert", "carrier_api"],
     [*DOCKER, "run", "--rm", "-T", "generator", "python", "platform/reset.py"],
     [*DOCKER, "up", "-d"],
     [*DOCKER, "exec", "-T", "generator", "python", "platform/check.py", "--wait"],
@@ -125,15 +125,8 @@ def run_all(commands: list[list[str]], problem: str) -> None:
 
 def investigate(alert_path: Path, incident_id: str) -> None:
     run_all([[sys.executable, "-m", "agent.run", "--alert", str(alert_path)]], "The agent stopped.")
-    if package.load(incident_id):
-        return      # Jai's Level 2 agent makes the package itself
-    # STUB – replace after merge: the Level 1 agent stops at the diagnosis, so make the package here.
-    folder = TRACES / incident_id
-    diagnosis = read_json(folder / "diagnosis.json")
-    if not isinstance(diagnosis, dict):
-        raise RuntimeError("The agent finished, but it did not save a diagnosis.")
-    package.create(incident_id, diagnosis, read_json(folder / "recommendation.json"), folder,
-                   read_json(folder / "usage.json") or {})
+    if not package.load(incident_id):
+        raise RuntimeError("The agent finished, but it did not save an approval package.")
 
 
 lab = Lab()

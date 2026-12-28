@@ -9,7 +9,7 @@ A Streamlit page for reviewing incidents and running the live demo.
 From the repo root. On Mac, use `.venv/bin/python` instead of `.venv\Scripts\python`.
 
 ```
-.venv\Scripts\python -m pip install -r requirements.txt -r dashboard/requirements.txt
+.venv\Scripts\python -m pip install -r requirements.txt
 .venv\Scripts\python -m approval.samples.load
 .venv\Scripts\python -m dashboard
 ```
@@ -22,7 +22,7 @@ Needs Docker, a running platform (`docker compose up -d`) and an AI key in `.env
 
 1. **Inject random incident**, then wait 2 to 8 minutes for the alert.
 2. **Run agent**, and watch its steps appear.
-3. **Review and decide**.
+3. **Review and decide**. Send back runs the agent again with your comment.
 4. **Repair practice system** before injecting again.
 
 Inject before the presentation starts, so the alert is ready. If something fails, use the samples.
@@ -46,16 +46,9 @@ Inject before the presentation starts, so the alert is ready. If something fails
 - A click in an old browser tab cannot approve a newer version.
 - The page is open only to this computer.
 
-## Not finished
+## Known limits
 
-- **STUB in `lab.py`** (`investigate()`): the Level 1 agent does not make packages, so the
-  dashboard does it. It is skipped once Jai's agent makes its own. Delete it after that merge.
-- Until then, live incidents say "The agent has not suggested a fix".
-- The demo flow was tested on the real platform with a pretend agent. A full run with the real AI
-  still has to be confirmed.
-
-## Needed from Gokul
-
-- `requirements.txt`: add `-r dashboard/requirements.txt`
-- `make dashboard`: run `$(PY) -m dashboard`
-- `make test`: include `approval` and `dashboard`
+- Injecting, waiting for the alert and running the agent can take over 10 minutes.
+- Do not refresh the page while "Send back" is working. Closing the terminal stops the dashboard.
+- Use "Send back" only on live incidents. The samples are from 24 December, so the agent would not
+  find their data on the platform any more.

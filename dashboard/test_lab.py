@@ -47,9 +47,7 @@ def test_run_agent_ends_with_a_pending_package(lab, tmp_path, monkeypatch):
     (tmp_path / "alerts" / "ALT-1.json").write_text(json.dumps(ALERT), encoding="utf-8")
 
     def pretend_agent():
-        folder = tmp_path / "traces" / "INC-ALT-1"
-        folder.mkdir(parents=True)
-        (folder / "diagnosis.json").write_text('{"incident_id": "INC-ALT-1"}', encoding="utf-8")
+        package.create("INC-ALT-1", {"incident_id": "INC-ALT-1"}, {}, tmp_path, {})
     commands = program(monkeypatch, pretend_agent)
     assert lab.run_agent() == ""
     finish(lab)
@@ -57,6 +55,14 @@ def test_run_agent_ends_with_a_pending_package(lab, tmp_path, monkeypatch):
     assert commands[0][1:3] == ["-m", "agent.run"]
     assert package.load("INC-ALT-1")["status"] == "pending"
     assert "already has a package" in lab.run_agent()       # never replaces a human's decision
+
+
+def test_a_run_without_a_package_is_reported(lab, tmp_path, monkeypatch):
+    (tmp_path / "alerts" / "ALT-1.json").write_text(json.dumps(ALERT), encoding="utf-8")
+    program(monkeypatch)
+    lab.run_agent()
+    finish(lab)
+    assert "did not save an approval package" in lab.error
 
 
 def test_run_agent_needs_an_alert(lab):
