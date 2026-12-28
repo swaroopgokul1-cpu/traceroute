@@ -18,6 +18,7 @@ if str(ROOT) not in sys.path:
 from approval.package import dicts, listed, percent  # noqa: E402
 from dashboard import data  # noqa: E402
 from dashboard.decision import show_decision_panel, show_message  # noqa: E402
+from dashboard.demo import show_demo_panel  # noqa: E402
 
 STATUS = {      # status: (text, colour, icon)
     "pending": ("Waiting for a decision", "orange", ":material/hourglass_top:"),
@@ -77,7 +78,7 @@ def cites(ids: Any) -> str:
 def incident_list(items: list[dict[str, Any]]) -> None:
     st.header("Incidents")
     if not items:
-        st.info("There are no incidents yet. Make a demo one with: "
+        st.info("There are no incidents yet. Use the live demo buttons, or make a sample with: "
                 "python -m approval.samples.demo_package")
         return
     waiting = sum(p.get("status") == "pending" for p in items)
@@ -314,6 +315,8 @@ def main() -> None:
     if chosen:
         incident_page(chosen)
         return
+    with st.sidebar:
+        show_demo_panel(safe)
     if wanted:
         st.warning("That incident was not found.")
     incident_list(items)
