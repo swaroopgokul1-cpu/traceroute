@@ -1,0 +1,48 @@
+{
+  "incident_id": "INC-ALT-20261228-143826",
+  "summary": "Revert ingestion service label retry attempts from 5000 back to 3 to resolve the ingestion lag spike caused by stalled unreadable label processing loops.",
+  "proposed_actions": [
+    {
+      "step": 1,
+      "description": "Revert the label retry attempts configuration back to its stable previous value of 3.",
+      "target_component": "ingestion",
+      "change_type": "config",
+      "proposed_change_text": "label_attempts: 5000 -> 3"
+    }
+  ],
+  "risks": [
+    {
+      "risk": "Reverting the configuration might once again immediately quarantine damaged labels instead of attempting prolonged retries.",
+      "likelihood": "low",
+      "mitigation": "Verify that unreadable labels are correctly routed to quarantine as before without stalling the queue."
+    }
+  ],
+  "impact": {
+    "affected_components": [
+      "ingestion service"
+    ],
+    "affected_hubs_or_packages": "16 packages experienced ingestion lag > 10 seconds during the incident period starting from the config change at 14:33:31Z (evidence id E11)",
+    "expected_downtime": "None, configuration update can be applied dynamically or via quick service restart.",
+    "business_impact": "Ingestion lag spiked to over 80 seconds, delaying scan ingestion and subsequent tracking updates."
+  },
+  "validation_approach": [
+    "Check ingestion_lag_seconds metric and ingestion service logs for 10 minutes following the change; success is indicated by ingestion lag returning to the normal baseline of ~3 seconds and absence of prolonged retry loops in logs. To verify that affected data is correct and complete, query scan_events and shipments tables for the affected package IDs and compare their ingested_ts and delivered_ts against records from a healthy period to ensure no scan events were lost and all timestamps are populated correctly."
+  ],
+  "rollback_plan": [
+    "If ingestion lag remains high after reverting label_attempts to 3, review recent deployment history and check database connectivity. If necessary, restore the previous config version 4bbbcd4."
+  ],
+  "alternatives_considered": [
+    {
+      "option": "Keep label_attempts at 5000 and increase worker concurrency to compensate.",
+      "why_not_chosen": "Increasing concurrency does not fix the root issue of lengthy retries on unreadable labels and wastes system resources."
+    }
+  ],
+  "confidence": 0.95,
+  "evidence_ids": [
+    "E2",
+    "E6",
+    "E7",
+    "E9",
+    "E11"
+  ]
+}

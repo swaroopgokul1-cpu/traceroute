@@ -1,0 +1,62 @@
+{
+  "incident_id": "INC-ALT-20261228-145346",
+  "summary": "Roll back generator commit ca05618 to restore lowercase scan event types and backfill missing delivery timestamps in shipments.",
+  "proposed_actions": [
+    {
+      "step": 1,
+      "description": "Roll back generator commit ca05618 to revert payload format back to version 2 (lowercase 'delivered'), OR update ETL service to parse uppercase 'DELIVERED'. Reverting generator commit ca05618 is the direct fix for the regression.",
+      "target_component": "generator",
+      "change_type": "code",
+      "proposed_change_text": "git revert ca05618"
+    },
+    {
+      "step": 2,
+      "description": "Backfill/re-process missed delivery scans in shipments table for packages affected since 2026-12-28T14:47:22Z.",
+      "target_component": "shipments",
+      "change_type": "data",
+      "proposed_change_text": "UPDATE shipments s SET delivered_ts = se.event_ts FROM scan_events se WHERE s.package_id = se.package_id AND se.event_type IN ('DELIVERED', 'delivered') AND s.delivered_ts IS NULL AND se.event_ts >= '2026-12-28T14:47:22Z';"
+    }
+  ],
+  "risks": [
+    {
+      "risk": "Reverting generator commit could affect other changes in commit ca05618 if any.",
+      "likelihood": "low",
+      "mitigation": "Test rollback in staging or verify git diff before pushing."
+    }
+  ],
+  "impact": {
+    "affected_components": [
+      "generator",
+      "etl",
+      "shipments"
+    ],
+    "affected_hubs_or_packages": "160 parcels affected by skipped 'DELIVERED' scan events since 2026-12-28T14:47:22Z",
+    "expected_downtime": "none",
+    "business_impact": "Restores correct calculation of on-time delivery rates and ensures shipments display correct delivery timestamps."
+  },
+  "validation_approach": [
+    "Check ETL logs for cessation of 'unknown event_type' warnings.",
+    "Verify via SQL that on-time delivery rate returns to normal (~0.94) and delivered_ts is populated for recent shipments.",
+    "Wait 5 minutes after deploying the fix."
+  ],
+  "rollback_plan": [
+    "If rollback causes issues, halt the deployment change, keep the generator service in its pre-deploy safe state, and page the responsible engineer."
+  ],
+  "alternatives_considered": [
+    {
+      "option": "Rollback generator commit ca05618",
+      "why_not_chosen": "Rolling back might revert intended v3 payload changes or other features; fixing ETL parser to accept both 'DELIVERED' and 'delivered' or updating generator back to 'delivered' is cleaner. However, fixing the ETL parser or rolling back the generator commit are both valid. Let's recommend updating generator to use lowercase 'delivered' or updating ETL to parse uppercase 'DELIVERED'. Actually, rolling back generator commit ca05618 or fixing the ETL parser. Let's recommend rollback generator commit ca05618."
+    },
+    {
+      "option": "Do nothing",
+      "why_not_chosen": "Leaves delivery scans unparsed and on-time delivery metrics permanently degraded."
+    }
+  ],
+  "confidence": 0.95,
+  "evidence_ids": [
+    "E8",
+    "E9",
+    "E11",
+    "E16"
+  ]
+}

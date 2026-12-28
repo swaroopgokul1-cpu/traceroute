@@ -4,6 +4,10 @@ Owner: Hrithik. Branch: `feature/approval-ui`.
 
 A Streamlit page for reviewing incidents and running the live demo.
 
+The switch at the top changes between two views of the same data. **Simple** uses plain words and
+hides the detail. **Technical** shows the class, confidence, causal chain, hypotheses, evidence and
+raw JSON. The choice is kept in the address (`?view=technical`), so a link opens in the same view.
+
 ## Run it
 
 From the repo root. On Mac, use `.venv/bin/python` instead of `.venv\Scripts\python`.
@@ -32,6 +36,7 @@ Inject before the presentation starts, so the alert is ready. If something fails
 | File | What it does |
 |---|---|
 | `app.py` | The home page and the incident page |
+| `fonts/` | Instrument Sans (SIL Open Font License), so the page looks the same without internet |
 | `ui.py` | Colours, plain-language names for failure types and services, and the tracking line |
 | `decision.py` | Approve, Reject and Send back |
 | `demo.py`, `lab.py` | The live demo panel and the jobs behind its buttons |

@@ -1,0 +1,47 @@
+{
+  "incident_id": "INC-ALT-20261228-145832",
+  "summary": "Address the underlying database storage bottleneck by investigating disk I/O performance and increasing IOPS/storage capacity to eliminate write latency spikes.",
+  "proposed_actions": [
+    {
+      "step": 1,
+      "description": "Inspect database storage I/O performance, check for disk saturation, and scale up IOPS or storage tier if necessary.",
+      "target_component": "database storage",
+      "change_type": "infra",
+      "proposed_change_text": "Inspect storage volume IOPS and scale disk performance tier to resolve high disk wait times (2275 ms)."
+    }
+  ],
+  "risks": [
+    {
+      "risk": "Brief I/O latency spikes during storage reconfiguration.",
+      "likelihood": "low",
+      "mitigation": "Perform storage scaling adjustments during low-traffic windows if possible or use zero-downtime volume resizing."
+    }
+  ],
+  "impact": {
+    "affected_components": [
+      "database storage",
+      "ingestion service"
+    ],
+    "affected_hubs_or_packages": "42 scans were affected by elevated lag > 30s during the incident period starting 2026-12-28T14:56:00Z [E10]",
+    "expected_downtime": "None expected for the application layer; storage scaling/maintenance may require brief I/O throttling.",
+    "business_impact": "Elevated disk wait times caused ingestion delays of up to 100 seconds for incoming package scans, delaying real-time tracking updates."
+  },
+  "validation_approach": [
+    "Monitor ingestion lag metric using get_metric to ensure values return to the baseline of ~3 seconds.",
+    "Check ingestion service logs via read_logs to verify that 'Slow database write' warnings cease."
+  ],
+  "rollback_plan": [
+    "Revert storage volume configuration changes if performance degrades further, and contact the infrastructure engineering team."
+  ],
+  "alternatives_considered": [
+    {
+      "option": "Restart ingestion service",
+      "why_not_chosen": "Restarting ingestion will not fix the underlying database disk storage bottleneck, as the bottleneck lies in storage I/O capacity."
+    }
+  ],
+  "confidence": 0.85,
+  "evidence_ids": [
+    "E6",
+    "E10"
+  ]
+}

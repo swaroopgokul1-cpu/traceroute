@@ -1,0 +1,61 @@
+{
+  "incident_id": "INC-ALT-20261228-145346",
+  "is_real_incident": true,
+  "failure_class": "code_regression",
+  "severity": "medium",
+  "affected_component": "generator",
+  "incident_start_ts": "2026-12-28T14:47:22Z",
+  "root_cause": "A deployment in the generator service changed the scan event_type to uppercase 'DELIVERED', which the ETL parser did not handle, causing delivery events to be skipped and shipments to be marked undelivered.",
+  "causal_chain": [
+    {
+      "claim": "Generator deployed a commit changing scanner payload format to use uppercase 'DELIVERED' event type starting at 2026-12-28T14:47:22Z.",
+      "evidence_ids": [
+        "E9"
+      ]
+    },
+    {
+      "claim": "ETL service encountered unknown event_type 'DELIVERED' and skipped processing those scans.",
+      "evidence_ids": [
+        "E8"
+      ]
+    },
+    {
+      "claim": "Because delivery scans were skipped, delivery times were not recorded in shipments, causing parcels due to be marked as undelivered/late.",
+      "evidence_ids": [
+        "E6"
+      ]
+    },
+    {
+      "claim": "On-time delivery rate dropped to 0.678.",
+      "evidence_ids": [
+        "E2"
+      ]
+    }
+  ],
+  "confidence": 0.95,
+  "evidence_ids": [
+    "E2",
+    "E6",
+    "E8",
+    "E9",
+    "E11"
+  ],
+  "missing_evidence": [],
+  "timeline": [
+    {
+      "ts": "2026-12-28T14:47:22Z",
+      "event": "Generator deploy changed payload format to uppercase 'DELIVERED'",
+      "evidence_id": "E9"
+    },
+    {
+      "ts": "2026-12-28T14:47:41Z",
+      "event": "ETL logs first warning of skipped scans with unknown event_type 'DELIVERED'",
+      "evidence_id": "E8"
+    },
+    {
+      "ts": "2026-12-28T14:53:46Z",
+      "event": "On-time delivery rate metric drops and alert fires",
+      "evidence_id": "E2"
+    }
+  ]
+}

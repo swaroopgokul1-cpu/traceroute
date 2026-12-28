@@ -1,0 +1,48 @@
+{
+  "incident_id": "INC-ALT-20261228-151938",
+  "summary": "Coordinate with the carrier API provider or adjust ETL request rate limits and backoff strategies to prevent HTTP 429 Too Many Requests errors.",
+  "proposed_actions": [
+    {
+      "step": 1,
+      "description": "Coordinate with the upstream carrier API provider to review and adjust rate limits or configure the ETL job to gracefully back off and batch requests to avoid HTTP 429 Too Many Requests errors.",
+      "target_component": "carrier_api client in etl",
+      "change_type": "ops",
+      "proposed_change_text": "Configure exponential backoff and request rate limiting in the ETL carrier API client."
+    }
+  ],
+  "risks": [
+    {
+      "risk": "Adjusting request rates might slightly increase the end-to-end ingestion lag for delivery statuses.",
+      "likelihood": "low",
+      "mitigation": "Monitor ETL run logs for ongoing rate-limit errors after adjusting request rates."
+    }
+  ],
+  "impact": {
+    "affected_components": [
+      "etl",
+      "carrier_api"
+    ],
+    "affected_hubs_or_packages": "0 packages affected for delayed delivery metrics in the window, but carrier API interactions are throttled (up to 102 delivery status confirmations delayed per run) [E9, E16].",
+    "expected_downtime": "None",
+    "business_impact": "Temporary delay in updating delivery statuses, causing transient dips in measured on-time delivery rates due to delayed status confirmation rather than actual late deliveries."
+  },
+  "validation_approach": [
+    "Check etl service logs for the absence of 'HTTP 429 Too Many Requests' warnings over a 15-minute window [E9].",
+    "Compare shipment delivery timestamps and on-time rate against historical healthy periods (baseline ~94%) using run_sql to ensure all delayed delivery statuses have successfully processed and match expected delivery timestamps [E2]."
+  ],
+  "rollback_plan": [
+    "Revert ETL client rate-limiting configurations back to their previous state if connection issues persist."
+  ],
+  "alternatives_considered": [
+    {
+      "option": "Do nothing and wait for the upstream carrier API rate limit to clear naturally.",
+      "why_not_chosen": "While it will eventually clear, proactive coordination or adjusting polling intervals can prevent repeated HTTP 429 errors and data processing delays."
+    }
+  ],
+  "confidence": 0.85,
+  "evidence_ids": [
+    "E2",
+    "E9",
+    "E16"
+  ]
+}

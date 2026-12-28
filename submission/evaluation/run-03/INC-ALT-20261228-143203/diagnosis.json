@@ -1,0 +1,59 @@
+{
+  "incident_id": "INC-ALT-20261228-143203",
+  "is_real_incident": true,
+  "failure_class": "code_regression",
+  "severity": "high",
+  "affected_component": "etl",
+  "incident_start_ts": "2026-12-28T14:30:43Z",
+  "root_cause": "A code regression in ETL commit 378af28 introduced an invalid SQL query missing a GROUP BY clause for e.package_id, causing ETL runs to fail with a syntax error.",
+  "causal_chain": [
+    {
+      "claim": "A commit (378af28) was deployed to the ETL service at 14:30:24Z, updating the shipment update query.",
+      "evidence_ids": [
+        "E7"
+      ]
+    },
+    {
+      "claim": "The updated SQL query referenced column e.package_id without including it in the GROUP BY clause or an aggregate function.",
+      "evidence_ids": [
+        "E5",
+        "E6"
+      ]
+    },
+    {
+      "claim": "Subsequent ETL runs (starting with run 8643 at 14:30:43Z) failed with a PostgreSQL syntax error: column e.package_id must appear in the GROUP BY clause or be used in an aggregate function.",
+      "evidence_ids": [
+        "E5",
+        "E6"
+      ]
+    }
+  ],
+  "confidence": 0.95,
+  "evidence_ids": [
+    "E2",
+    "E5",
+    "E6",
+    "E7",
+    "E8",
+    "E9",
+    "E10"
+  ],
+  "missing_evidence": [],
+  "timeline": [
+    {
+      "ts": "2026-12-28T14:30:24Z",
+      "event": "Deploy of ETL commit 378af28 with the simplified query",
+      "evidence_id": "E7"
+    },
+    {
+      "ts": "2026-12-28T14:30:43Z",
+      "event": "First ETL run failure (run 8643) due to SQL grouping error",
+      "evidence_id": "E5"
+    },
+    {
+      "ts": "2026-12-28T14:32:03Z",
+      "event": "Alerting metric etl_error_count spikes as subsequent runs fail",
+      "evidence_id": "E2"
+    }
+  ]
+}

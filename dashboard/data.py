@@ -94,3 +94,11 @@ def looked_at(tool: str, args: dict[str, Any]) -> str:
     if tool == "get_service_health":
         return f"the health of {args.get('service')}"
     return names.get(tool, tool)
+
+
+def hypotheses_of(trace: dict[str, Any]) -> list[dict[str, Any]]:
+    """The explanations the agent compared, in their final state."""
+    found = [e["args"].get("hypotheses") for e in events_of(trace)
+             if e.get("type") == "step" and e.get("name") == "record_hypotheses" and e.get("accepted")
+             and isinstance(e.get("args"), dict)]
+    return [mask(h) for h in (found[-1] if found else None) or [] if isinstance(h, dict)]

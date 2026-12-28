@@ -1,0 +1,54 @@
+{
+  "incident_id": "INC-ALT-20261228-150720",
+  "summary": "Rotate and update the expired database password for user etl_app so that ETL service can successfully connect and process shipment records.",
+  "proposed_actions": [
+    {
+      "step": 1,
+      "description": "Update the database password for user etl_app in the database and configure the ETL service with the new valid credentials.",
+      "target_component": "etl",
+      "change_type": "config",
+      "proposed_change_text": "ALTER USER etl_app WITH PASSWORD 'new_secure_password'; update etl service config credential for user etl_app"
+    }
+  ],
+  "risks": [
+    {
+      "risk": "Typo in password application could cause prolonged downtime.",
+      "likelihood": "low",
+      "mitigation": "Verify the new password matches in both database and application configuration before restarting ETL."
+    }
+  ],
+  "impact": {
+    "affected_components": [
+      "etl",
+      "db"
+    ],
+    "affected_hubs_or_packages": "43 shipments (package IDs with promised_ts between 15:00:00Z and 15:07:20Z with unrecorded delivery status) [E12]",
+    "expected_downtime": "None (ETL runs will resume immediately upon credential update)",
+    "business_impact": "Restores ETL processing capability, allowing incoming scan events to be processed and shipment delivery statuses to be updated correctly."
+  },
+  "validation_approach": [
+    "Check etl service logs for successful 'Run finished' messages.",
+    "Verify via SQL query over shipments that pending delivery updates are processed and on_time_rate metric returns to baseline (~94%) within 10 minutes of resuming ETL runs."
+  ],
+  "rollback_plan": [
+    "If the new credentials fail authentication, revert the etl configuration to the previous configuration (noting that the expired password cannot be reused) or contact database administrator to reset credentials."
+  ],
+  "alternatives_considered": [
+    {
+      "option": "Restart ETL service without updating credentials",
+      "why_not_chosen": "Restarting the service would not resolve the root cause of password authentication failure for user etl_app."
+    },
+    {
+      "option": "Do nothing and wait for credentials to auto-renew",
+      "why_not_chosen": "Credentials do not auto-renew and ETL runs will continue to fail indefinitely."
+    }
+  ],
+  "confidence": 0.95,
+  "evidence_ids": [
+    "E2",
+    "E6",
+    "E9",
+    "E10",
+    "E12"
+  ]
+}

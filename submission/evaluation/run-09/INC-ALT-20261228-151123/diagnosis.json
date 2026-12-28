@@ -1,0 +1,64 @@
+{
+  "incident_id": "INC-ALT-20261228-151123",
+  "is_real_incident": true,
+  "failure_class": "config_change",
+  "severity": "medium",
+  "affected_component": "ingestion",
+  "incident_start_ts": "2026-12-28T15:08:58Z",
+  "root_cause": "A configuration change to the ingestion service increased poll_every_seconds from 2 to 300 seconds, causing scans to be ingested only once every 5 minutes and creating a massive ingestion lag.",
+  "causal_chain": [
+    {
+      "claim": "A config change was deployed to the ingestion service at 15:08:58Z changing poll_every_seconds from 2 to 300.",
+      "evidence_ids": [
+        "E9"
+      ]
+    },
+    {
+      "claim": "Upstream dependency db was checked and found healthy with successful recent operations.",
+      "evidence_ids": [
+        "E13"
+      ]
+    },
+    {
+      "claim": "The ingestion service stopped polling frequently, causing incoming scans to queue up and increasing ingestion lag.",
+      "evidence_ids": [
+        "E8",
+        "E10",
+        "E12"
+      ]
+    },
+    {
+      "claim": "The metric ingestion_lag_seconds spiked to 147 seconds, triggering the alert.",
+      "evidence_ids": [
+        "E2"
+      ]
+    }
+  ],
+  "confidence": 0.95,
+  "evidence_ids": [
+    "E2",
+    "E8",
+    "E9",
+    "E10",
+    "E12",
+    "E13"
+  ],
+  "missing_evidence": [],
+  "timeline": [
+    {
+      "ts": "2026-12-28T15:08:58Z",
+      "event": "Config change deployed increasing poll interval to 300s",
+      "evidence_id": "E9"
+    },
+    {
+      "ts": "2026-12-28T15:09:18Z",
+      "event": "Ingestion service shows waiting scans accumulating as polling interval drops to 5 minutes",
+      "evidence_id": "E10"
+    },
+    {
+      "ts": "2026-12-28T15:11:23Z",
+      "event": "Alert fires for ingestion_lag_seconds reaching 147s",
+      "evidence_id": "E2"
+    }
+  ]
+}

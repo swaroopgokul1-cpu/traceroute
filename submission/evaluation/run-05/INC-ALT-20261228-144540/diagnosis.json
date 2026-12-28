@@ -1,0 +1,47 @@
+{
+  "incident_id": "INC-ALT-20261228-144540",
+  "is_real_incident": true,
+  "failure_class": "infrastructure",
+  "severity": "low",
+  "affected_component": "generator",
+  "incident_start_ts": "2026-12-28T14:40:00Z",
+  "root_cause": "Generator service encountered errors stopping scan transmission from hub BOM-04 starting at 14:40 UTC.",
+  "causal_chain": [
+    {
+      "claim": "Generator experienced errors starting around 14:40 UTC causing hub BOM-04 scans to stop sending.",
+      "evidence_ids": [
+        "E6",
+        "E14",
+        "E15",
+        "E16"
+      ]
+    },
+    {
+      "claim": "Total scan volume dropped below baseline to 414 in the 5-minute bucket, triggering the alert.",
+      "evidence_ids": [
+        "E2"
+      ]
+    }
+  ],
+  "confidence": 0.9,
+  "evidence_ids": [
+    "E2",
+    "E6",
+    "E14",
+    "E15",
+    "E16"
+  ],
+  "missing_evidence": [],
+  "timeline": [
+    {
+      "ts": "2026-12-28T14:41:05Z",
+      "event": "Generator errors appeared in logs and scans from BOM-04 stopped arriving",
+      "evidence_id": "E6"
+    },
+    {
+      "ts": "2026-12-28T14:45:40Z",
+      "event": "Scan volume alert fired",
+      "evidence_id": "E2"
+    }
+  ]
+}

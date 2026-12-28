@@ -1,0 +1,61 @@
+{
+  "incident_id": "INC-ALT-20261228-143826",
+  "is_real_incident": true,
+  "failure_class": "config_change",
+  "severity": "medium",
+  "affected_component": "ingestion",
+  "incident_start_ts": "2026-12-28T14:33:31Z",
+  "root_cause": "A configuration change in the ingestion service increased label retry attempts from 3 to 5000, causing processing loops to stall on unreadable package labels and driving up ingestion lag.",
+  "causal_chain": [
+    {
+      "claim": "A config change was deployed to ingestion at 14:33:31Z increasing label retry attempts from 3 to 5000 for unreadable labels.",
+      "evidence_ids": [
+        "E7"
+      ]
+    },
+    {
+      "claim": "Read config confirms label_attempts is set to 5000.",
+      "evidence_ids": [
+        "E9"
+      ]
+    },
+    {
+      "claim": "Upstream services generator and database are healthy and error-free.",
+      "evidence_ids": [
+        "E10"
+      ]
+    },
+    {
+      "claim": "When an unreadable label is encountered, ingestion enters long retry sequences, causing waiting queues to grow and ingestion lag to spike starting around 14:33-14:37Z.",
+      "evidence_ids": [
+        "E6"
+      ]
+    }
+  ],
+  "confidence": 0.95,
+  "evidence_ids": [
+    "E2",
+    "E6",
+    "E7",
+    "E9",
+    "E10"
+  ],
+  "missing_evidence": [],
+  "timeline": [
+    {
+      "ts": "2026-12-28T14:33:31Z",
+      "event": "Config change deployed increasing label retry attempts to 5000",
+      "evidence_id": "E7"
+    },
+    {
+      "ts": "2026-12-28T14:38:19Z",
+      "event": "Ingestion logs show long retry sequences for unreadable labels and waiting scans growing",
+      "evidence_id": "E6"
+    },
+    {
+      "ts": "2026-12-28T14:38:26Z",
+      "event": "Ingestion lag metric spikes past 80 seconds",
+      "evidence_id": "E2"
+    }
+  ]
+}

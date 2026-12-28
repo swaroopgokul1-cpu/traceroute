@@ -1,0 +1,55 @@
+{
+  "incident_id": "INC-ALT-20261228-141833",
+  "summary": "Fix the time zone handling regression in the ETL service commit a8206d7 and adjust the incorrectly offset delivered_ts values for affected shipments.",
+  "proposed_actions": [
+    {
+      "step": 1,
+      "description": "Revert or patch the time zone handling logic introduced in commit a8206d7 in the ETL service to prevent shifting delivered_ts by +5.5 hours.",
+      "target_component": "etl",
+      "change_type": "code",
+      "proposed_change_text": "Fix time zone conversion offset in shipment updates (revert or adjust commit a8206d7)."
+    },
+    {
+      "step": 2,
+      "description": "Recalculate or correct delivered_ts values for shipments affected since the deployment at 14:12:08 UTC.",
+      "target_component": "shipments",
+      "change_type": "data",
+      "proposed_change_text": "UPDATE shipments SET delivered_ts = delivered_ts - INTERVAL '5 hours 30 minutes' WHERE promised_ts >= '2026-12-28T14:12:08Z' AND delivered_ts IS NOT NULL;"
+    }
+  ],
+  "risks": [
+    {
+      "risk": "A code fix might introduce a different offset or syntax error.",
+      "likelihood": "low",
+      "mitigation": "Test the corrected code patch in a staging environment before deployment."
+    }
+  ],
+  "impact": {
+    "affected_components": [
+      "etl",
+      "shipments table"
+    ],
+    "affected_hubs_or_packages": "32 packages out of the period count [E19]",
+    "expected_downtime": "none",
+    "business_impact": "Restores correct on_time_rate metric calculation and prevents incorrect late delivery flags for affected shipments."
+  },
+  "validation_approach": [
+    "Check the on_time_rate metric using get_metric and verify it returns to baseline (~0.94) within 15 minutes.",
+    "Query the shipments table to ensure delivered_ts values are aligned correctly with expected delivery times."
+  ],
+  "rollback_plan": [
+    "If the fix causes further delivery calculation errors, roll back the deploy to the previous stable state (commit f54d77f) and restore shipments from a database backup taken prior to 14:12:08 UTC."
+  ],
+  "alternatives_considered": [
+    {
+      "option": "Roll back ETL commit a8206d7 without code fixes",
+      "why_not_chosen": "Rolling back entirely might re-introduce previous time zone handling issues that commit a8206d7 was intended to resolve."
+    }
+  ],
+  "confidence": 0.85,
+  "evidence_ids": [
+    "E2",
+    "E11",
+    "E19"
+  ]
+}

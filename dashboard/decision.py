@@ -28,7 +28,7 @@ def show_message() -> bool:
     return bool(message)
 
 
-def show_decision_panel(item: dict[str, Any]) -> None:
+def show_decision_panel(item: dict[str, Any], technical: bool = False) -> None:
     """The form beside an incident."""
     status, package_id = item.get("status"), item["package_id"]
     st.subheader("Your decision")
@@ -68,9 +68,14 @@ def show_decision_panel(item: dict[str, Any]) -> None:
                                            icon=":material/cancel:")
         send_back = st.form_submit_button("Send back", key=f"send-back-{package_id}", width="stretch",
                                           icon=":material/undo:")
-    st.caption("**Approve:** you agree. A person then makes the change by hand.")
-    st.caption("**Reject:** you disagree, and this closes.")
-    st.caption("**Send back:** the agent looks again, using your comment.")
+    if technical:
+        with st.expander("Do this in the terminal"):
+            st.code(f"python -m approval.decide --incident {item['incident_id']} "
+                    '--decision approve --reviewer "<name>" --comment "<text>"', language=None, wrap_lines=True)
+    else:
+        st.caption("**Approve:** you agree. A person then makes the change by hand.")
+        st.caption("**Reject:** you disagree, and this closes.")
+        st.caption("**Send back:** the agent looks again, using your comment.")
 
     decision = "approve" if approve else "reject" if reject else "send_back" if send_back else None
     if decision:

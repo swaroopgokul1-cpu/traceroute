@@ -89,7 +89,7 @@ Observe, Detect, Hypothesise, Investigate, Diagnose, Verify, Recommend, hand ove
 
 ## Not finished, and known limits
 
-1. **It has dismissed a real incident on the live platform.** On 28 December it called a wrong-timestamp release a false alarm with 0.90 confidence, because the challenge was skipped when few turns were left. A dismissal that was not challenged and tested is now reported as inconclusive.
+1. **It has dismissed a real incident on the live platform.** On 28 December it called a wrong-timestamp release a false alarm with 0.90 confidence, because the challenge was skipped when few turns were left. A dismissal that was not challenged and tested is now reported as inconclusive. In the final evaluation it still dismissed one real incident: a hub that sent every scan 5 times was explained as a backlog (0.95 confidence).
 2. **A dismissal can use up to 11 of the 12 AI calls**, which leaves one for the plan. If that fails, the plan becomes "Investigate further".
 3. **The checkers prove that evidence exists and a plan is complete, not that they are right.** A sensible-looking but poor rollback can pass. This is why a human must review every plan.
 4. **Temperature and seed are not set**, so two runs can differ in wording and sometimes in conclusion.

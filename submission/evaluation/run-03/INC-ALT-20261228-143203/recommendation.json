@@ -1,0 +1,54 @@
+{
+  "incident_id": "INC-ALT-20261228-143203",
+  "summary": "Fix the SQL syntax error introduced in ETL commit 378af28 by adding the missing GROUP BY clause for e.package_id, restoring successful ETL runs.",
+  "proposed_actions": [
+    {
+      "step": 1,
+      "description": "Revert commit 378af28 or fix the SQL query in the ETL service code to correctly include e.package_id in the GROUP BY clause or wrap it in an aggregate function.",
+      "target_component": "etl",
+      "change_type": "code",
+      "proposed_change_text": "Fix SQL query in ETL service to correct the GROUP BY clause for e.package_id."
+    }
+  ],
+  "risks": [
+    {
+      "risk": "A further SQL syntax error could prevent the ETL run from succeeding.",
+      "likelihood": "low",
+      "mitigation": "Review the SQL query syntax carefully before deploying the fix."
+    }
+  ],
+  "impact": {
+    "affected_components": [
+      "etl",
+      "db"
+    ],
+    "affected_hubs_or_packages": "4 failed ETL runs affecting shipment updates [E11]",
+    "expected_downtime": "none, because the fix is applied via a code patch and takes effect on the next scheduled run cycle",
+    "business_impact": "ETL pipeline is currently failing every 30 seconds, preventing shipment delivery status updates from being processed."
+  },
+  "validation_approach": [
+    "Check etl_runs status via run_sql to verify succeeding runs with status 'success' and rows_processed > 0.",
+    "Compare processed shipment delivery updates in shipments table against scan_events to ensure no data is missing or corrupted compared to healthy periods.",
+    "Monitor ETL service logs for 'Run finished' INFO messages instead of ERROR messages.",
+    "Wait for 2 minutes (estimated based on run frequency) to confirm continuous success."
+  ],
+  "rollback_plan": [
+    "If the new code fix fails to compile or run, revert to the previous working commit (1721fdc) as a fallback."
+  ],
+  "alternatives_considered": [
+    {
+      "option": "Roll back the entire ETL deployment to commit 1721fdc",
+      "why_not_chosen": "Rolling back past the broken commit to 1721fdc would revert previous cleanup changes; reverting or fixing commit 378af28 directly is more targeted."
+    },
+    {
+      "option": "Do nothing and wait for automated redeploy",
+      "why_not_chosen": "The ETL job will continue to fail every 30 seconds until the SQL syntax error in commit 378af28 is corrected."
+    }
+  ],
+  "confidence": 0.95,
+  "evidence_ids": [
+    "E5",
+    "E7",
+    "E11"
+  ]
+}

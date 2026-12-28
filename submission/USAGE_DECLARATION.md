@@ -14,7 +14,19 @@ Team Dark Shadows, TraceRoute
 
 Every run saves its model, prompt versions, tokens and tool calls in `usage.json`.
 
-### The runs in this folder
+### Final evaluation, 12 runs
+
+| Average per run | Value |
+|---|---|
+| Tokens in | 178,737 |
+| Tokens out | 3,068 |
+| Tool calls | 13.6 |
+| Time | 46 s |
+| Prompt version | `98199c7b54de` |
+
+Each run has its own `usage.json` in [`evaluation/`](evaluation/).
+
+### Earlier runs, reviewed by a person
 
 | Run | AI calls | Tool calls | Tokens in | Tokens out | Time | Prompt version |
 |---|---|---|---|---|---|---|
@@ -22,7 +34,8 @@ Every run saves its model, prompt versions, tokens and tool calls in `usage.json
 | `INC-ALT-20261228-114914`, version 2 (after send back) | 9 | 6 | 96,918 | 2,826 | 52.1 s | `e48777f65b13` |
 | `INC-ALT-20261228-120533` | 10 | 16 | 216,144 | 3,063 | 27.4 s | `e48777f65b13` |
 | `INC-ALT-20261228-122556` | 12 | 13 | 163,769 | 3,447 | 33.7 s | `da6272184237` |
-| **Total** | **39** | **45** | **572,033** | **12,357** | **167.7 s** | |
+| `INC-ALT-20261228-134434` | 10 | 18 | 167,562 | 3,506 | 56.8 s | `054cda609b97` |
+| **Total** | **49** | **63** | **739,595** | **15,863** | **224.5 s** | |
 
 ### Prompts
 
@@ -51,6 +64,7 @@ All data is synthetic. No real customer or FedEx data is used. The passwords and
 | google-genai | 3.12.0 | Apache-2.0 |
 | anthropic | 2.25.0 | Apache-2.0 |
 | streamlit | 1.69.0 | Apache-2.0 |
+| Instrument Sans (font) | 6.0.0 package | OFL-1.1 |
 | sqlparse | 0.6.1 | BSD-3-Clause |
 | python-dotenv | 1.2.4 | BSD-3-Clause |
 | duckdb (practice case only) | 2.0.1 | MIT |
