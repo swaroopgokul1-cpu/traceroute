@@ -1,0 +1,8 @@
+{
+  "alert_id": "ALT-20261228-114914",
+  "ts": "2026-12-28T11:49:14Z",
+  "metric": "etl_error_count",
+  "value": 3,
+  "baseline": 0.003,
+  "message": "3 ETL runs failed in the last 5 minutes"
+}

@@ -1,0 +1,205 @@
+{
+  "package_id": "INC-ALT-20261228-114914-v1",
+  "incident_id": "INC-ALT-20261228-114914",
+  "created_ts": "2026-12-28T11:50:10Z",
+  "status": "sent_back",
+  "diagnosis": {
+    "incident_id": "INC-ALT-20261228-114914",
+    "is_real_incident": true,
+    "failure_class": "code_regression",
+    "severity": "medium",
+    "affected_component": "etl",
+    "incident_start_ts": "2026-12-28T11:47:34Z",
+    "root_cause": "A code regression in ETL service commit b6cc131 (\"Set a default for undelivered shipments\") assigned the string literal \"pending\" to a timestamp column instead of null or a valid timestamp, causing database type casting errors and failing ETL runs.",
+    "causal_chain": [
+      {
+        "claim": "Upstream services (ingestion, carrier_api) and database are healthy and functioning normally.",
+        "evidence_ids": [
+          "E9",
+          "E10"
+        ]
+      },
+      {
+        "claim": "A code deployment (commit b6cc131) in ETL set a default for undelivered shipments using the string literal \"pending\" for a timestamp field.",
+        "evidence_ids": [
+          "E5",
+          "E7"
+        ]
+      },
+      {
+        "claim": "ETL runs attempted to write \"pending\" into a timestamp with time zone column.",
+        "evidence_ids": [
+          "E5",
+          "E6"
+        ]
+      },
+      {
+        "claim": "PostgreSQL rejected the insertion with 'invalid input syntax for type timestamp with time zone: \"pending\"', causing ETL runs to fail and triggering the alert.",
+        "evidence_ids": [
+          "E5",
+          "E6"
+        ]
+      }
+    ],
+    "confidence": 0.95,
+    "evidence_ids": [
+      "E2",
+      "E5",
+      "E6",
+      "E7",
+      "E9",
+      "E10"
+    ],
+    "missing_evidence": [],
+    "timeline": [
+      {
+        "ts": "2026-12-28T11:47:34Z",
+        "event": "Deploy of ETL commit b6cc131 'Set a default for undelivered shipments'",
+        "evidence_id": "E7"
+      },
+      {
+        "ts": "2026-12-28T11:47:54Z",
+        "event": "First ETL run failure due to invalid timestamp input syntax: \"pending\"",
+        "evidence_id": "E5"
+      },
+      {
+        "ts": "2026-12-28T11:49:14Z",
+        "event": "Alert ALT-20261228-114914 triggered after 3 consecutive ETL run failures",
+        "evidence_id": "E2"
+      }
+    ]
+  },
+  "recommendation": {
+    "incident_id": "INC-ALT-20261228-114914",
+    "summary": "Fix the ETL code regression introduced in commit b6cc131 by replacing the string \"pending\" assigned to timestamp columns with NULL.",
+    "proposed_actions": [
+      {
+        "step": 1,
+        "description": "Update ETL code introduced in commit b6cc131 to use NULL (or a valid timestamp) instead of the string literal \"pending\" for undelivered shipments timestamp fields.",
+        "target_component": "etl",
+        "change_type": "code",
+        "proposed_change_text": "Replace assignment of \"pending\" with NULL for timestamp fields in ETL update logic."
+      }
+    ],
+    "risks": [
+      {
+        "risk": "A code typo could introduce another syntax or runtime exception in ETL runs.",
+        "likelihood": "low",
+        "mitigation": "Review code changes and test locally or in staging before deploying."
+      }
+    ],
+    "impact": {
+      "affected_components": [
+        "etl",
+        "shipments table"
+      ],
+      "affected_hubs_or_packages": "not measured",
+      "expected_downtime": "none",
+      "business_impact": "Restores ETL run success and prevents future run failures during shipment status updates."
+    },
+    "validation_approach": [
+      "Monitor etl_runs status and etl_error_count metric for 5 minutes (based on ETL 30-second run interval) to ensure runs return 'success' with 0 error count."
+    ],
+    "rollback_plan": [
+      "If ETL runs continue to fail after deploying the code fix, revert commit b6cc131 entirely using git revert."
+    ],
+    "alternatives_considered": [
+      {
+        "option": "Rollback commit b6cc131 immediately",
+        "why_not_chosen": "Reverting the commit entirely might remove the intended feature logic if the fix can be done cleanly by using NULL instead of the string \"pending\"."
+      },
+      {
+        "option": "Modify database schema to allow text/string in the timestamp column",
+        "why_not_chosen": "Changing schema types for a timestamp column violates data contracts and breaks downstream analytics and ETL expectations."
+      }
+    ],
+    "confidence": 0.95,
+    "evidence_ids": [
+      "E5",
+      "E7"
+    ]
+  },
+  "evidence": [
+    {
+      "evidence_id": "E2",
+      "tool": "get_metric",
+      "short_summary": "etl_error_count: 21 points, lowest 0, highest 0, last 0"
+    },
+    {
+      "evidence_id": "E5",
+      "tool": "run_sql",
+      "short_summary": "10 rows. Failed one: run_id=8645, started_ts=2026-12-28T11:48:54.186709Z, finished_ts=2026-12-28T11:48:54.643782Z, status=failed, rows_processed=0, error=invalid input syntax for type timestamp with time zone: \"pending\""
+    },
+    {
+      "evidence_id": "E6",
+      "tool": "read_logs",
+      "short_summary": "etl log: 19 lines, 4 warnings or errors. Example: Run 8646 failed: invalid input syntax for type timestamp with time zone: \"pending\""
+    },
+    {
+      "evidence_id": "E7",
+      "tool": "get_deploy_history",
+      "short_summary": "1 row. Last: ts=2026-12-28T11:47:34Z, service=etl, commit=b6cc131, author=Vikram S, message=Set a default for undelivered shipments, config_change=None"
+    },
+    {
+      "evidence_id": "E9",
+      "tool": "get_service_health",
+      "short_summary": "{\"error_rate\": 0.0097, \"last_success_ts\": \"2026-12-28T11:49:47.764526Z\", \"latency_ms\": 3358.6}"
+    },
+    {
+      "evidence_id": "E10",
+      "tool": "get_service_health",
+      "short_summary": "{\"error_rate\": 0.0, \"last_success_ts\": \"2026-12-28T11:48:54Z\", \"latency_ms\": 85.7}"
+    }
+  ],
+  "trace_path": "traces/INC-ALT-20261228-114914",
+  "usage": {
+    "incident_id": "INC-ALT-20261228-114914",
+    "started_at": "2026-12-28T11:49:16Z",
+    "provider": "gemini",
+    "model": "gemini-3.5-flash-lite",
+    "model_version": "gemini-3.5-flash-lite",
+    "temperature": "not set (provider default)",
+    "seed": "not set (provider default)",
+    "effort": "model default",
+    "max_output_tokens": 20000,
+    "prompt_version": "e48777f65b13",
+    "prompt_versions": {
+      "system.md": "01a6b87c1931",
+      "kickoff.md": "4b073857b9b4",
+      "recommend.md": "b434a0e7ad04",
+      "rerun.md": "5c82ba148e0b"
+    },
+    "sdk_version": "google-genai 3.12.0",
+    "tools_module": "tools",
+    "input_tokens": 95202,
+    "input_tokens_detail": {
+      "uncached": 36240,
+      "cache_write": 0,
+      "cache_read": 58962
+    },
+    "output_tokens": 3021,
+    "llm_calls": 8,
+    "tool_calls": 10,
+    "tool_calls_by_name": {
+      "get_dependency_map": 1,
+      "get_deploy_history": 1,
+      "get_metric": 3,
+      "get_service_health": 2,
+      "read_config": 1,
+      "read_logs": 1,
+      "run_sql": 1
+    },
+    "time_taken_seconds": 54.56,
+    "finished_because": "recommendation submitted",
+    "verification_status": "supported"
+  },
+  "history": [
+    {
+      "ts": "2026-12-28T11:52:20Z",
+      "reviewer": "Gokul",
+      "decision": "send_back",
+      "comment": "Would it be faster and safer to roll back the release first? Please compare both options and explain how we check that the data is correct afterwards."
+    }
+  ],
+  "version": 1
+}

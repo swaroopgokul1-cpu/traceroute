@@ -1,0 +1,47 @@
+{
+  "incident_id": "INC-ALT-20261228-120533",
+  "summary": "Roll back the ETL service to commit 24c39e6 to revert the problematic timezone handling change and restore normal on-time rate calculations.",
+  "proposed_actions": [
+    {
+      "step": 1,
+      "description": "Roll back the ETL service deployment to the previous commit (24c39e6) to revert the timezone handling change.",
+      "target_component": "etl",
+      "change_type": "code",
+      "proposed_change_text": "git checkout 24c39e6 etl"
+    }
+  ],
+  "risks": [
+    {
+      "risk": "Reverting the commit might re-introduce prior minor issues if any existed, though 24c39e6 was stable.",
+      "likelihood": "low",
+      "mitigation": "Monitor the ETL execution logs and etl_error_count metric immediately following rollback."
+    }
+  ],
+  "impact": {
+    "affected_components": [
+      "etl"
+    ],
+    "affected_hubs_or_packages": "not measured",
+    "expected_downtime": "none",
+    "business_impact": "Restores correct delivery timestamp processing and on-time rate metrics."
+  },
+  "validation_approach": [
+    "Monitor the on_time_rate metric via get_metric and etl_runs status via run_sql for 10 minutes to verify on_time_rate returns to ~94%."
+  ],
+  "rollback_plan": [
+    "If rollback does not resolve the metric drop within 5 minutes, re-apply commit e715cf0 and investigate further."
+  ],
+  "alternatives_considered": [
+    {
+      "option": "Roll forward with a patch fixing the timezone handling logic",
+      "why_not_chosen": "Rolling back immediately is faster and safer to restore system stability before attempting another code change."
+    }
+  ],
+  "confidence": 0.9,
+  "evidence_ids": [
+    "E2",
+    "E11",
+    "E14",
+    "E15"
+  ]
+}

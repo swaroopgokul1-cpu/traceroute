@@ -1,0 +1,41 @@
+{
+  "incident_id": "INC-ALT-20261228-122556",
+  "started_at": "2026-12-28T12:25:59Z",
+  "provider": "gemini",
+  "model": "gemini-3.5-flash-lite",
+  "model_version": "gemini-3.5-flash-lite",
+  "temperature": "not set (provider default)",
+  "seed": "not set (provider default)",
+  "effort": "model default",
+  "max_output_tokens": 20000,
+  "prompt_version": "da6272184237",
+  "prompt_versions": {
+    "system.md": "5d5f38bacfd9",
+    "kickoff.md": "4b073857b9b4",
+    "recommend.md": "8a00f2211b6c",
+    "rerun.md": "5c82ba148e0b"
+  },
+  "sdk_version": "google-genai 3.12.0",
+  "tools_module": "tools",
+  "input_tokens": 163769,
+  "input_tokens_detail": {
+    "uncached": 34286,
+    "cache_write": 0,
+    "cache_read": 129483
+  },
+  "output_tokens": 3447,
+  "llm_calls": 12,
+  "tool_calls": 13,
+  "tool_calls_by_name": {
+    "get_dependency_map": 1,
+    "get_deploy_history": 1,
+    "get_metric": 2,
+    "get_service_health": 2,
+    "read_config": 1,
+    "read_logs": 3,
+    "run_sql": 3
+  },
+  "time_taken_seconds": 33.7,
+  "finished_because": "recommendation submitted",
+  "verification_status": "supported"
+}

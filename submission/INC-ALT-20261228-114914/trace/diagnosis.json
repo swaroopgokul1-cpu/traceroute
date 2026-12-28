@@ -1,0 +1,65 @@
+{
+  "incident_id": "INC-ALT-20261228-114914",
+  "is_real_incident": true,
+  "failure_class": "code_regression",
+  "severity": "medium",
+  "affected_component": "etl",
+  "incident_start_ts": "2026-12-28T11:47:54Z",
+  "root_cause": "A code regression in ETL service commit b6cc131 (\\\"Set a default for undelivered shipments\\\") assigned the string literal \\\"pending\\\" to a timestamp column instead of null or a valid timestamp, causing database type casting errors and failing ETL runs.",
+  "causal_chain": [
+    {
+      "claim": "Ingestion and upstream components are healthy while ETL service encounters failures immediately following commit b6cc131.",
+      "evidence_ids": [
+        "E3",
+        "E4",
+        "E6"
+      ]
+    },
+    {
+      "claim": "ETL deployment (commit b6cc131) introduced a code regression assigning string literal 'pending' to a timestamp column.",
+      "evidence_ids": [
+        "E3",
+        "E4"
+      ]
+    },
+    {
+      "claim": "PostgreSQL rejected the insertion with 'invalid input syntax for type timestamp with time zone: \\\"pending\\\"'.",
+      "evidence_ids": [
+        "E4"
+      ]
+    },
+    {
+      "claim": "ETL runs failed repeatedly, causing the etl_error_count alert.",
+      "evidence_ids": [
+        "E2",
+        "E4"
+      ]
+    }
+  ],
+  "confidence": 0.95,
+  "evidence_ids": [
+    "E2",
+    "E3",
+    "E4",
+    "E5",
+    "E6"
+  ],
+  "missing_evidence": [],
+  "timeline": [
+    {
+      "ts": "2026-12-28T11:47:34Z",
+      "event": "Deploy of ETL commit b6cc131 'Set a default for undelivered shipments'",
+      "evidence_id": "E3"
+    },
+    {
+      "ts": "2026-12-28T11:47:54Z",
+      "event": "First ETL run failure due to invalid timestamp input syntax: 'pending'",
+      "evidence_id": "E4"
+    },
+    {
+      "ts": "2026-12-28T11:49:14Z",
+      "event": "Alert triggered after consecutive ETL run failures",
+      "evidence_id": "E2"
+    }
+  ]
+}

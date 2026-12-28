@@ -1,0 +1,54 @@
+{
+  "incident_id": "INC-ALT-20261228-122556",
+  "summary": "Revert ingestion label_attempts configuration from 1000 back to 3 to eliminate retry backlogs on unreadable labels.",
+  "proposed_actions": [
+    {
+      "step": 1,
+      "description": "Revert label_attempts setting back to 3 to prevent excessive retries on unreadable labels.",
+      "target_component": "ingestion",
+      "change_type": "config",
+      "proposed_change_text": "label_attempts: 1000 -> 3"
+    }
+  ],
+  "risks": [
+    {
+      "risk": "Config change might not be picked up immediately without a service reload.",
+      "likelihood": "low",
+      "mitigation": "Verify service configuration and restart if necessary to apply changes."
+    }
+  ],
+  "impact": {
+    "affected_components": [
+      "ingestion",
+      "scan_events"
+    ],
+    "affected_hubs_or_packages": "12 unique packages affected by delayed ingestion during the incident window (E13)",
+    "expected_downtime": "none",
+    "business_impact": "Restores normal ingestion latency (~3s) and prevents queue backups caused by excessive retries on unreadable labels."
+  },
+  "validation_approach": [
+    "Check ingestion_lag_seconds metric and ensure it returns to the baseline of ~3 seconds. Check ingestion service logs to confirm unreadable labels are moved to quarantine after 3 attempts rather than retrying up to 1000 times. Wait 5 minutes after applying the change. For data completeness, verify via SQL query that all 12 affected packages have successfully completed ingestion without duplicate or missing scan events when compared against generator output logs."
+  ],
+  "rollback_plan": [
+    "If ingestion lag remains high after reverting, verify the configuration file syntax and restart the ingestion service. If issues persist, check database load."
+  ],
+  "alternatives_considered": [
+    {
+      "option": "Keep label_attempts at 1000 to try harder on damaged labels",
+      "why_not_chosen": "Causes severe queue blocking and unacceptable ingestion lag for all subsequent scans."
+    },
+    {
+      "option": "Increase poll frequency of ingestion service",
+      "why_not_chosen": "Does not solve the root cause, which is the long retry pause and high attempt limit blocking the queue on unreadable labels."
+    }
+  ],
+  "confidence": 0.95,
+  "evidence_ids": [
+    "E2",
+    "E6",
+    "E8",
+    "E9",
+    "E11",
+    "E13"
+  ]
+}

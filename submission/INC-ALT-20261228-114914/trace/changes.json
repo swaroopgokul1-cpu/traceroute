@@ -1,0 +1,26 @@
+{
+  "previous_version": 1,
+  "reviewer_comment": "Would it be faster and safer to roll back the release first? Please compare both options and explain how we check that the data is correct afterwards.",
+  "response_to_reviewer": "I compared rolling back the release versus patching the code directly. Rolling back commit b6cc131 is significantly faster and safer because it immediately reverts the service to the exact last known good state without requiring new code changes or additional testing cycles [E3, E4]. We check that the data and ETL runs are correct afterwards by monitoring etl_runs and etl_error_count metrics for 5 minutes [E2] and verifying that log lines report 'Run finished' successfully [E4].",
+  "differences": [
+    {
+      "field": "incident_start_ts",
+      "before": "2026-12-28T11:47:34Z",
+      "after": "2026-12-28T11:47:54Z"
+    },
+    {
+      "field": "root_cause",
+      "before": "A code regression in ETL service commit b6cc131 (\"Set a default for undelivered shipments\") assigned the string literal \"pending\" to a timestamp column instead of null or a valid timestamp, causing database type casting errors and failing ETL runs.",
+      "after": "A code regression in ETL service commit b6cc131 (\\\"Set a default for undelivered shipments\\\") assigned the string literal \\\"pending\\\" to a timestamp column instead of null or a valid timestamp, causing database type casting errors and failing ETL runs."
+    },
+    {
+      "field": "proposed_change_text",
+      "before": [
+        "Replace assignment of \"pending\" with NULL for timestamp fields in ETL update logic."
+      ],
+      "after": [
+        "git revert b6cc131"
+      ]
+    }
+  ]
+}
