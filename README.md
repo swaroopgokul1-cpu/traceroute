@@ -6,7 +6,7 @@ Team **Dark Shadows** · IITM FedEx SMART Center Hackathon, Shaastra 2027, Level
 
 | What the judges need | Where |
 |---|---|
-| Demo video | TODO link |
+| Demo video | [Watch the demo (Google Drive)](https://drive.google.com/file/d/18uUdvmk4n8YY1cp4lGpBOmDtyx3ee5O5/view?usp=sharing) |
 | Presentation | [`docs/PRESENTATION.pdf`](docs/PRESENTATION.pdf) |
 | Design document | [`docs/DESIGN.pdf`](docs/DESIGN.pdf) |
 | Approval packages and reasoning traces | [`submission/`](submission/) |
